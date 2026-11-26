@@ -1,11 +1,41 @@
-# Triển khai lên máy chủ thuê (VPS)
+# Triển khai máy chủ đặt tại tổ chức (on-premise)
 
 Mô hình: **Caddy** (HTTPS, chứng chỉ Let's Encrypt tự động) → **uvicorn** chạy nội bộ `127.0.0.1:8000`
-(systemd). Không dùng dịch vụ tunnel công cộng (ngrok…). Tệp mẫu nằm trong `deploy/`.
+(systemd), trên một máy chủ đặt **trong mạng của tổ chức** — không thuê VPS, khóa riêng của Ban Thanh tra
+không rời hạ tầng của tổ chức. Không dùng dịch vụ tunnel công cộng (ngrok, Cloudflare Tunnel…): bên thứ ba
+sẽ giải mã TLS và thấy IP người tố giác. Tệp mẫu nằm trong `deploy/`.
+
+## 0. Mô hình lai: phần nào mở ra Internet, phần nào chỉ trong mạng nội bộ
+
+| Thành phần | Truy cập từ | Lý do |
+|---|---|---|
+| API cho app: `/api/v1/auth/login`, `/auth/me`, `/posts`, `/compliance/*`, `/anonymous/*`, `/health` | **Internet** (4G, mạng nhà) và mạng nội bộ | Người tố giác nên nộp qua **4G cá nhân**: Wi-Fi tổ chức ghi MAC / DHCP / tài khoản 802.1X, bộ phận quản trị mạng có thể ghép thiết bị với thời điểm nộp — chữ ký mù không chống được kiểu liên kết này. |
+| Web quản trị `/admin`, API Ban Thanh tra `/api/v1/officer/*` (giải mã hồ sơ), mọi đường dẫn khác | **Chỉ mạng nội bộ / VPN** — từ ngoài trả 404 | Phần nhạy cảm nhất, chỉ người nội bộ cần dùng; giảm bề mặt tấn công từ Internet. |
+
+Luật chặn nằm trong `deploy/Caddyfile` (khối `@blocked`). Thêm route mới cho app ⇒ thêm vào danh sách trắng ở đó.
 
 ## 1. Chuẩn bị
-- VPS Ubuntu 22.04/24.04, tối thiểu 1 vCPU / 1 GB RAM; mở cổng **80, 443** (đóng 8000/8443 với bên ngoài).
-- Tên miền, ví dụ `api.ten-mien-cua-ban.vn`, bản ghi DNS **A** trỏ về IP máy chủ.
+- Một máy (máy chủ hoặc PC chạy liên tục) Ubuntu 22.04/24.04, tối thiểu 2 nhân / 2 GB RAM, **đặt IP LAN tĩnh**
+  (ví dụ `192.168.10.5`), mã hóa ổ đĩa (LUKS) khi cài, đặt trong phòng có khóa.
+- **IP công khai** của đường mạng tổ chức (hỏi nhà mạng; nếu đang bị CGNAT, yêu cầu cấp IP công khai —
+  tĩnh hoặc động). IP động thì dùng DDNS (tính năng sẵn trên router hoặc `ddclient`).
+- **Router**: chuyển tiếp cổng (port forward) **80 và 443** về `192.168.10.5`. Không chuyển tiếp 22, 8000, 8443.
+- **Tên miền**, ví dụ `api.ten-mien-cua-ban.vn`, bản ghi DNS **A** trỏ về IP công khai.
+- Khuyến nghị **DNS nội bộ** (split DNS): trong LAN, tên miền trên phân giải thẳng về `192.168.10.5`,
+  để máy trong văn phòng không phải đi vòng qua router (hairpin NAT).
+- Tường lửa trên máy chủ:
+  ```bash
+  sudo ufw default deny incoming
+  sudo ufw allow 80,443/tcp
+  sudo ufw allow from 192.168.10.0/24 to any port 22 proto tcp   # SSH chỉ từ LAN
+  sudo ufw enable
+  ```
+- SSH chỉ bằng khóa: trong `/etc/ssh/sshd_config` đặt `PasswordAuthentication no`, `PermitRootLogin no`.
+- Thu hẹp danh sách `not remote_ip` trong `deploy/Caddyfile` về đúng dải LAN (+ dải VPN nếu có, xem mục 8).
+
+> **Cảnh báo SNAT:** một số router khi port forward sẽ đổi IP nguồn của kết nối từ Internet thành IP LAN
+> của router. Khi đó Caddy thấy mọi truy cập là "nội bộ" và **không chặn được `/admin`**. Luôn làm bước
+> kiểm tra ở mục 5 bằng điện thoại dùng 4G.
 
 ## 2. Cài mã nguồn
 ```bash
@@ -52,8 +82,14 @@ sudo apt install -y caddy
 sudo cp /opt/atbm/deploy/Caddyfile /etc/caddy/Caddyfile     # sửa tên miền + email
 sudo systemctl reload caddy
 ```
-Kiểm tra: `curl https://api.ten-mien-cua-ban.vn/health` → `{"status":"ok",...}`.
-Web quản trị: `https://api.ten-mien-cua-ban.vn/admin`.
+Kiểm tra (bắt buộc cả hai phía):
+
+| Từ | Lệnh | Kết quả đúng |
+|---|---|---|
+| Máy trong LAN | `curl https://api.ten-mien-cua-ban.vn/health` | `{"status":"ok",...}` |
+| Máy trong LAN | mở `https://api.ten-mien-cua-ban.vn/admin` | trang đăng nhập quản trị |
+| Điện thoại **tắt Wi-Fi, dùng 4G** | mở `https://api.ten-mien-cua-ban.vn/health` | `{"status":"ok",...}` |
+| Điện thoại **tắt Wi-Fi, dùng 4G** | mở `https://api.ten-mien-cua-ban.vn/admin` | **404 Not Found** (nếu thấy trang đăng nhập → router đang SNAT, xem cảnh báo ở mục 1) |
 
 ## 6. Build app Android trỏ về máy chủ
 ```bash
@@ -69,3 +105,15 @@ App tin chứng chỉ Let's Encrypt qua kho CA hệ thống, không cần nhúng
 - **Log**: `backend/logs/app.log` (xoay vòng, không chứa IP). Nhật ký thao tác: trang **Nhật ký thao tác** (Ban Giám đốc).
 - **Cập nhật**: `git pull` → `pip install -r requirements.txt` → `sudo systemctl restart atbm`.
 - **Bảo mật**: khóa riêng của Ban Thanh tra nằm trên máy chủ — chỉ cấp quyền SSH cho người thật sự cần.
+- **Mất điện / mất mạng**: máy chủ tại chỗ phụ thuộc điện và đường truyền của tổ chức — nên có UPS;
+  khi IP công khai đổi, kiểm tra DDNS đã cập nhật.
+
+## 8. (Tùy chọn) Quản trị từ xa qua VPN
+Ban Thanh tra cần làm việc ngoài văn phòng thì vào mạng nội bộ qua **WireGuard** (chạy trên router hoặc
+trên chính máy chủ, mở thêm cổng UDP 51820). Thêm dải VPN, ví dụ `10.8.0.0/24`, vào `not remote_ip` trong
+`deploy/Caddyfile`. **Không** dùng VPN cho người tố giác: VPN gắn với tài khoản cụ thể nên làm mất ẩn danh.
+
+## Không có IP công khai?
+Khi đó chỉ chạy được trong mạng nội bộ (máy chủ chứng chỉ CA nội bộ, `gen_dev_certs.py <IP-LAN>`).
+Bản release hiện chỉ tin CA hệ thống nên cần thêm một biến thể build tin CA nội bộ. Lưu ý ẩn danh khi đó
+chỉ được đảm bảo **với máy chủ**, không đảm bảo **với người quản trị mạng** — phải ghi rõ trong tài liệu bảo mật.

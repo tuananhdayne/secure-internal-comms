@@ -99,6 +99,25 @@ cd android
 App tin chứng chỉ Let's Encrypt qua kho CA hệ thống, không cần nhúng CA nội bộ.
 (Ký APK bản phát hành bằng keystore riêng — không commit keystore vào git.)
 
+**Ghim chứng chỉ (certificate pinning)** — bản release tự sinh `network_security_config.xml` có `<pin-set>`
+cho tên miền trong `atbm.serverUrl`, ghim khóa công khai của 2 CA gốc Let's Encrypt (ISRG Root X1, X2).
+CA khác — kể cả CA do MDM của tổ chức cài vào điện thoại — không chặn đọc được lưu lượng tố giác.
+
+| Tham số build | Mặc định | Ý nghĩa |
+|---|---|---|
+| `-Patbm.pins=<b64>,<b64>` | ISRG Root X1 + X2 | SPKI SHA-256, tối thiểu 2 pin (chính + dự phòng) |
+| `-Patbm.pinExpiry=YYYY-MM-DD` | ngày build + 1 năm | Quá hạn thì app **tự bỏ ghim** (vẫn kiểm tra chứng chỉ bình thường) thay vì mất kết nối |
+
+Không ghim khi `atbm.serverUrl` là địa chỉ IP hoặc địa chỉ dev (10.0.2.2, localhost).
+
+Kiểm tra sau khi triển khai — chứng chỉ cuối chuỗi phải do **ISRG Root X1** hoặc **ISRG Root X2** cấp:
+```bash
+echo | openssl s_client -connect api.ten-mien-cua-ban.vn:443 -servername api.ten-mien-cua-ban.vn -showcerts 2>/dev/null | grep "i:"
+```
+> Let's Encrypt có kế hoạch đưa CA gốc mới vào sử dụng. Khi họ thông báo đổi chuỗi mặc định, build lại app
+> với `-Patbm.pins=` có thêm pin của CA gốc mới **trước** thời điểm đổi, và phát hành bản cập nhật. Tính pin
+> từ file PEM của CA: `openssl x509 -in ca.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`
+
 ## 7. Vận hành
 - **Sao lưu** hằng ngày: `backend/app.db`, `backend/uploads/evidences/` (đã mã hóa) và **`backend/keys/`**
   (mất thư mục khóa = không giải mã được hồ sơ cũ). Lưu bản sao lưu khóa ở nơi tách biệt, mã hóa.

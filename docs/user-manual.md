@@ -60,6 +60,16 @@ Nhấn nút **Gửi tố giác** ở góc dưới bên phải màn hình bảng 
 - Nội dung được khóa ngay trên điện thoại, chỉ Ban Thanh tra mở được.
 - Thông tin vị trí và thiết bị trong ảnh được tự động xóa trước khi gửi.
 
+> [!TIP]
+> **Lời khuyên để giữ kín danh tính tốt nhất**
+> - **Tắt Wi-Fi công ty, dùng 4G/5G của chính bạn** (hoặc Wi-Fi ở nhà) khi gửi tố giác và khi xem phản hồi.
+>   Hệ thống không lưu bạn là ai, nhưng mạng Wi-Fi của công ty có thể ghi lại *điện thoại nào* kết nối
+>   *lúc nào*.
+> - Không cần dùng VPN của công ty để gửi tố giác — ứng dụng gửi được từ bất kỳ mạng nào.
+> - Ứng dụng tự chờ một khoảng ngẫu nhiên (vài chục giây) trước khi gửi. Hãy giữ ứng dụng mở cho tới khi
+>   thấy thông báo gửi thành công.
+> - Không chụp màn hình tố giác hay kể với đồng nghiệp rằng bạn vừa gửi.
+
 > [!NOTE]
 > Mỗi nhân viên được gửi tối đa **5 tố giác mỗi tuần**.
 
@@ -90,7 +100,11 @@ Dùng khi bạn cần xóa ngay mọi dấu vết tố giác trên điện tho�
 
 ### 2.1. Đăng nhập
 Mở trình duyệt tới địa chỉ cổng quản trị do bộ phận kỹ thuật cung cấp
-(ví dụ `https://<máy-chủ>:8443/admin`), đăng nhập bằng tài khoản Cán bộ Thanh tra.
+(ví dụ `https://<tên-miền-công-ty>/admin`), đăng nhập bằng tài khoản Cán bộ Thanh tra.
+
+> [!NOTE]
+> Cổng web **chỉ mở được khi máy tính đang ở trong mạng nội bộ công ty** (hoặc đã kết nối VPN của công ty).
+> Từ mạng bên ngoài, địa chỉ này báo "Not Found" — đây là chủ ý để bảo vệ hồ sơ tố giác.
 
 ### 2.2. Xem và xử lý hồ sơ
 - Trang **Hồ sơ tố giác** hiển thị số liệu tổng hợp và danh sách hồ sơ. Lọc theo trạng thái
@@ -133,4 +147,6 @@ Như mục 2.1, dùng tài khoản Quản trị viên. Trang **Tổng quan** có
 | Ứng dụng báo "Không thể kết nối tới máy chủ" | Kiểm tra mạng Wi-Fi / 4G rồi thử lại. Nếu vẫn lỗi, liên hệ bộ phận kỹ thuật. |
 | Ứng dụng báo "đã dùng hết số lượt gửi tố giác trong tuần" | Mỗi tuần được gửi tối đa 5 tố giác; vui lòng gửi lại vào tuần sau. |
 | Tôi đổi điện thoại, có xem lại tố giác cũ được không? | Không — tố giác chỉ lưu trên máy đã gửi để bảo vệ bạn. |
+| Gửi tố giác bằng Wi-Fi công ty có an toàn không? | Nội dung vẫn được mã hóa và hệ thống không biết bạn là ai, nhưng mạng công ty có thể ghi lại điện thoại nào kết nối lúc nào. Nên dùng 4G/5G cá nhân hoặc Wi-Fi ở nhà. |
+| Mở cổng web ở nhà thì báo "Not Found" | Cổng web chỉ dùng được trong mạng nội bộ công ty hoặc qua VPN của công ty. |
 | Trình duyệt cảnh báo chứng chỉ khi mở cổng web | Liên hệ bộ phận kỹ thuật để cài chứng chỉ của công ty (xem `https-setup.md`). |

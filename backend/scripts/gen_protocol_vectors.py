@@ -26,8 +26,26 @@ from app.crypto.blind_signature import (  # noqa: E402
     BlindSignatureEngine, client_blind, client_finalize, emsa_pss_encode, payload_message,
 )
 from app.crypto.ecies import ecies_encrypt  # noqa: E402
+from app.services.case_crypto import officer_signed_bytes  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[2] / "protocol" / "test_vectors.json"
+
+
+def officer_vector(officer_key: ec.EllipticCurvePrivateKey, officer_pub_hex: str) -> dict:
+    """Tin nhắn Thanh tra: ECIES tới khóa hồ sơ + ECDSA của Thanh tra trên officer_signed_bytes."""
+    case_key = ec.generate_private_key(ec.SECP256R1())
+    case_pub = case_key.public_key().public_bytes(serialization.Encoding.X962,
+                                                  serialization.PublicFormat.UncompressedPoint).hex()
+    case_token = "CASE-" + "3c" * 16
+    enc = ecies_encrypt(case_pub, "Đề nghị bổ sung chứng cứ".encode("utf-8"))
+    signed = officer_signed_bytes(case_token, enc["ephemeral_public_key"], enc["iv"], enc["ciphertext"], enc["auth_tag"])
+    return {
+        "officer_public_hex": officer_pub_hex, "case_token": case_token,
+        "ephemeral_pub_key": enc["ephemeral_public_key"], "nonce_iv": enc["iv"],
+        "encrypted_message": enc["ciphertext"], "auth_tag": enc["auth_tag"],
+        "expected_signed_hex": signed.hex(),
+        "signature_der_hex": officer_key.sign(signed, ec.ECDSA(hashes.SHA256())).hex(),
+    }
 
 
 def main() -> None:
@@ -73,6 +91,8 @@ def main() -> None:
     message = ecies_cases[0]["ciphertext"]
     signature = ec_key.sign(message.encode("utf-8"), ec.ECDSA(hashes.SHA256())).hex()
 
+    officer = officer_vector(ec_key, pub_hex)
+
     data = {
         "_note": "Sinh bởi backend/scripts/gen_protocol_vectors.py — KHÓA THỬ, không dùng cho hệ thống thật.",
         "payload_message": {"cases": msg_cases},
@@ -87,6 +107,7 @@ def main() -> None:
                   "hkdf_info": "atbm-ecies-aes256gcm", "cases": ecies_cases},
         "ecdsa": {"public_hex": pub_hex, "private_pkcs8_hex": pkcs8_hex, "message_utf8": message,
                   "signature_der_hex": signature},
+        "officer_message": officer,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

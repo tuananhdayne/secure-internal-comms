@@ -185,11 +185,13 @@ def send_anonymous_message(
     except (ValueError, InvalidSignature):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=ERR_OWNER_SIG)
 
-    # Chống phát lại (replay): chữ ký ECDSA có thành phần ngẫu nhiên nên hai tin nhắn hợp lệ
-    # không bao giờ trùng chữ ký; trùng = kẻ nghe lén gửi lại gói tin cũ.
+    # Chống phát lại (replay): so theo BẢN MÃ, không theo chữ ký. Chữ ký ECDSA có thể biến đổi
+    # (r, s) -> (r, n - s) mà vẫn hợp lệ, nên so chữ ký thì kẻ nghe lén vẫn gửi lại được gói cũ.
+    # Bản mã ECIES luôn khác nhau (khóa tạm + IV ngẫu nhiên) -> trùng bản mã = gói tin cũ.
     signature = msg_in.digital_signature.strip()
+    ciphertext = msg_in.encrypted_message.strip()
     if db.query(CaseMessage.id).filter(CaseMessage.case_id == case.id,
-                                       CaseMessage.digital_signature == signature).first():
+                                       CaseMessage.encrypted_message == ciphertext).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ERR_REPLAY)
 
     message = CaseMessage(
@@ -197,7 +199,7 @@ def send_anonymous_message(
         sender_type=SenderType.WHISTLEBLOWER,
         ephemeral_pub_key=msg_in.ephemeral_pub_key.strip(),
         nonce_iv=msg_in.nonce_iv.strip(),
-        encrypted_message=msg_in.encrypted_message.strip(),
+        encrypted_message=ciphertext,
         auth_tag=msg_in.auth_tag.strip(),
         digital_signature=signature,
     )

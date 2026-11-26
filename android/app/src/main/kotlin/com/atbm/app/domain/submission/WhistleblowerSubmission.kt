@@ -9,7 +9,9 @@ import com.atbm.app.domain.crypto.EciesHelper
 import com.atbm.app.domain.crypto.MetadataSanitizer
 import com.atbm.app.domain.crypto.RsaBlindClient
 import com.atbm.app.ui.components.DisplayText
+import com.atbm.app.domain.crypto.MediaSanitizer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -33,6 +35,54 @@ data class SelectedEvidenceFile(
     val mimeType: String,
     val typeLabel: String
 )
+
+private const val SUBMIT_DELAY_MIN_MS = 20_000L
+private const val SUBMIT_DELAY_JITTER_MS = 40_000
+
+private class PreparedEvidence(val bytes: ByteArray, val mimeType: String, val name: String)
+
+private val IMAGE_EXTS = listOf(".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif")
+
+/**
+ * Làm sạch một tệp bằng chứng. null = không làm sạch được (luồng gửi sẽ dừng, không gửi bản gốc).
+ * - Ảnh: giải mã điểm ảnh rồi nén lại JPEG mới (bỏ toàn bộ EXIF/GPS).
+ * - Video / ghi âm: chép luồng sang MP4 mới (bỏ GPS, tên máy, luồng phụ) — MediaSanitizer.
+ * - Tài liệu khác (PDF…): gửi nguyên văn; giao diện đã cảnh báo người dùng khi chọn tệp.
+ */
+private fun prepareEvidence(context: Context, item: SelectedEvidenceFile, ordinal: Int, tempFiles: MutableList<File>): PreparedEvidence? {
+    val lowerName = item.name.lowercase()
+    val isImage = item.mimeType.startsWith("image/") || IMAGE_EXTS.any { lowerName.endsWith(it) }
+    val isVideo = item.mimeType.startsWith("video/")
+    val isAudio = item.mimeType.startsWith("audio/")
+    return when {
+        isImage -> {
+            val raw = context.contentResolver.openInputStream(item.uri)?.use { it.readBytes() } ?: return null
+            val clean = try { MetadataSanitizer.sanitizeImage(raw) } catch (_: Exception) { return null }
+            PreparedEvidence(clean.cleanBytes, "image/jpeg", "tep_$ordinal.jpg")
+        }
+        isVideo || isAudio -> {
+            val out = File(context.cacheDir, "remux_${System.nanoTime()}.mp4")
+            tempFiles += out
+            if (!MediaSanitizer.remuxToMp4(context, item.uri, out)) return null
+            // Xóa thời điểm đóng gói + metadata thiết bị mà MediaMuxer tự ghi (xem Mp4Scrubber)
+            val clean = com.atbm.app.domain.crypto.Mp4Scrubber.scrub(out.readBytes())
+            if (isVideo) PreparedEvidence(clean, "video/mp4", "tep_$ordinal.mp4")
+            else PreparedEvidence(clean, "audio/mp4", "tep_$ordinal.m4a")
+        }
+        else -> {
+            val raw = context.contentResolver.openInputStream(item.uri)?.use { it.readBytes() } ?: return null
+            val ext = lowerName.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 5 && it.all(Char::isLetterOrDigit) }
+            PreparedEvidence(raw, item.mimeType.ifBlank { "application/octet-stream" }, "tep_$ordinal" + (ext?.let { ".$it" } ?: ".bin"))
+        }
+    }
+}
+
+/** Tài liệu (không phải ảnh / video / ghi âm) được gửi nguyên văn, có thể còn tên tác giả, ngày tạo… */
+fun SelectedEvidenceFile.keepsHiddenInfo(): Boolean {
+    val lower = name.lowercase()
+    return !(mimeType.startsWith("image/") || mimeType.startsWith("video/") || mimeType.startsWith("audio/") ||
+        IMAGE_EXTS.any { lower.endsWith(it) })
+}
 
 /**
  * Thực thi toàn bộ quy trình mật mã toán học và nộp hồ sơ.
@@ -83,11 +133,14 @@ suspend fun executeFullWhistleblowerFlow(
         val fileHashes = mutableListOf<String>()
 
         if (attachedFiles.isEmpty()) {
-            val dummyEvidence = "ATBM_EVIDENCE_CLEAN_DATA_${System.currentTimeMillis()}".toByteArray(Charsets.UTF_8)
+            // Tệp giữ chỗ: KHÔNG chứa thời điểm (trước đây nhúng mili-giây vào tên + nội dung, làm lộ
+            // lúc chuẩn bị gửi -> ghép được với thời điểm xin xác nhận dù đã làm lệch thời gian gửi).
+            val dummyEvidence = ("ATBM_EVIDENCE_CLEAN_DATA_" + ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+                .joinToString("") { "%02x".format(it) }).toByteArray(Charsets.UTF_8)
             val fileSha256 = MetadataSanitizer.computeSha256(dummyEvidence)
             fileHashes.add(fileSha256)
 
-            val tempFile = File(context.cacheDir, "evidence_${System.currentTimeMillis()}.bin").apply {
+            val tempFile = File(context.cacheDir, "evidence_${System.nanoTime()}.tmp").apply {
                 writeBytes(dummyEvidence)
             }
             tempFiles += tempFile
@@ -95,55 +148,29 @@ suspend fun executeFullWhistleblowerFlow(
             evidenceParts.add(
                 MultipartBody.Part.createFormData(
                     "files",
-                    tempFile.name,
+                    "evidence_0.bin",  // tên cố định; máy chủ nhận ra đây là tệp giữ chỗ
                     tempFile.asRequestBody(binType)
                 )
             )
         } else {
             for ((index, fileItem) in attachedFiles.withIndex()) {
-                val rawBytes = context.contentResolver.openInputStream(fileItem.uri)?.use { stream ->
-                    stream.readBytes()
-                } ?: continue
-
-                val isImage = fileItem.mimeType.startsWith("image/") ||
-                    fileItem.name.lowercase().endsWith(".jpg") ||
-                    fileItem.name.lowercase().endsWith(".jpeg") ||
-                    fileItem.name.lowercase().endsWith(".png") ||
-                    fileItem.name.lowercase().endsWith(".webp")
-
-                val cleanBytes: ByteArray
-                val fHash: String
-                if (isImage) {
-                    val sanitized = try {
-                        MetadataSanitizer.sanitizeImage(rawBytes)
-                    } catch (_: Exception) {
-                        null
-                    }
-                    if (sanitized != null) {
-                        cleanBytes = sanitized.cleanBytes
-                        fHash = sanitized.sha256Hash
-                    } else {
-                        cleanBytes = rawBytes
-                        fHash = MetadataSanitizer.computeSha256(rawBytes)
-                    }
-                } else {
-                    cleanBytes = rawBytes
-                    fHash = MetadataSanitizer.computeSha256(rawBytes)
+                val prepared = prepareEvidence(context, fileItem, index + 1, tempFiles)
+                if (prepared == null) {
+                    // Không gửi bản gốc còn thông tin nhận dạng (vị trí, tên máy, thời điểm chụp/quay…).
+                    onStatus("Không thể làm sạch thông tin ẩn trong tệp \"${fileItem.name}\". " +
+                        "Vui lòng bỏ tệp này hoặc chọn tệp khác (ảnh JPG/PNG, video MP4, ghi âm M4A).")
+                    return@withContext
                 }
-
-                val safeBaseName = fileItem.name.replace("[^a-zA-Z0-9._-]".toRegex(), "_")
-                val tempFile = File(context.cacheDir, "ev_${index}_${System.currentTimeMillis()}_$safeBaseName").apply {
-                    writeBytes(cleanBytes)
+                val tempFile = File(context.cacheDir, "ev_${index}_${System.nanoTime()}.bin").apply {
+                    writeBytes(prepared.bytes)
                 }
                 tempFiles += tempFile
-                fileHashes.add(fHash)
-
-                val mediaType = fileItem.mimeType.toMediaTypeOrNull() ?: "application/octet-stream".toMediaTypeOrNull()
+                fileHashes.add(MetadataSanitizer.computeSha256(prepared.bytes))
                 evidenceParts.add(
                     MultipartBody.Part.createFormData(
                         "files",
-                        safeBaseName,
-                        tempFile.asRequestBody(mediaType)
+                        prepared.name,  // tên trung tính "tep_1.jpg": tên gốc thường lộ ngày giờ / tên máy
+                        tempFile.asRequestBody(prepared.mimeType.toMediaTypeOrNull())
                     )
                 )
             }
@@ -186,7 +213,13 @@ suspend fun executeFullWhistleblowerFlow(
         }
         val sHex = "0x" + s.toString(16)
 
-        // Lưu vào Secure Vault SQLCipher
+        // Giãn thời điểm gửi một khoảng ngẫu nhiên sau bước xác nhận (có đăng nhập): nếu gửi ngay,
+        // ai quan sát được máy chủ / đường truyền có thể ghép "nhân viên X vừa xin xác nhận" với
+        // "hồ sơ ẩn danh đến ngay sau đó". Bước gửi còn dùng kết nối riêng (NetworkClient.anonymousApi).
+        onStatus("Đang gửi tố giác… (4/4)\nĐể bảo vệ danh tính, thời điểm gửi được làm lệch ngẫu nhiên. Vui lòng giữ màn hình này khoảng 1 phút.")
+        delay(SUBMIT_DELAY_MIN_MS + java.security.SecureRandom().nextInt(SUBMIT_DELAY_JITTER_MS + 1))
+
+        // Lưu vào Secure Vault SQLCipher TRƯỚC khi gửi: mất kết nối giữa chừng vẫn còn mã hồ sơ để tra cứu.
         val vault = SecureVaultDatabase(context)
         val nowStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
         vault.saveCase(
@@ -200,7 +233,6 @@ suspend fun executeFullWhistleblowerFlow(
             )
         )
 
-        onStatus("Đang gửi tố giác… (4/4)")
         val textType = "text/plain".toMediaTypeOrNull()
 
         val submitResp = NetworkClient.anonymousApi.submitCase(
@@ -222,6 +254,8 @@ suspend fun executeFullWhistleblowerFlow(
                 onSuccess(caseToken)
             }
         } else {
+            // Máy chủ đã từ chối -> hồ sơ không tồn tại, bỏ khỏi kho để không hiện "hồ sơ ma".
+            vault.deleteCase(caseToken)
             onStatus("Gửi tố giác không thành công. Vui lòng thử lại.")
         }
     } catch (e: Exception) {

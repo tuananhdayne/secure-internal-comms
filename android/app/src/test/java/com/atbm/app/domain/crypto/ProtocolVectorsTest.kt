@@ -101,4 +101,23 @@ class ProtocolVectorsTest {
         val v2 = Signature.getInstance("SHA256withECDSA").apply { initVerify(pub); update(msg) }
         assertTrue(v2.verify(hexBytes(sigHex)))
     }
+
+    @Test
+    fun officerMessageSignatureMatchesServer() {
+        val v = vectors.getAsJsonObject("officer_message")
+        val token = v.get("case_token").asString
+        val eph = v.get("ephemeral_pub_key").asString
+        val iv = v.get("nonce_iv").asString
+        val ct = v.get("encrypted_message").asString
+        val tag = v.get("auth_tag").asString
+        val signed = EciesHelper.officerSignedBytes(token, eph, iv, ct, tag)
+        assertEquals(v.get("expected_signed_hex").asString, signed.joinToString("") { "%02x".format(it) })
+        val pub = v.get("officer_public_hex").asString
+        val sig = v.get("signature_der_hex").asString
+        assertTrue(EciesHelper.isOfficerMessageAuthentic(pub, token, eph, iv, ct, tag, sig))
+        // Sai mã hồ sơ / sửa bản mã / chữ ký rỗng -> không hợp lệ
+        assertTrue(!EciesHelper.isOfficerMessageAuthentic(pub, "CASE-" + "ab".repeat(16), eph, iv, ct, tag, sig))
+        assertTrue(!EciesHelper.isOfficerMessageAuthentic(pub, token, eph, iv, ct.dropLast(2) + "00", tag, sig))
+        assertTrue(!EciesHelper.isOfficerMessageAuthentic(pub, token, eph, iv, ct, tag, ""))
+    }
 }

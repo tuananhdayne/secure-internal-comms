@@ -195,6 +195,39 @@ object EciesHelper {
         return signer.sign().toHex()
     }
 
+    /** Tiền tố miền của chữ ký tin nhắn Thanh tra — khớp OFFICER_SIGNATURE_DOMAIN phía server. */
+    const val OFFICER_SIGNATURE_DOMAIN = "ATBM-OFFICER-MSG-v1"
+
+    /**
+     * Dữ liệu Ban Thanh tra ký cho mỗi tin nhắn gửi người tố giác (khớp từng byte với
+     * officer_signed_bytes trên server): miền | mã hồ sơ | khóa tạm | IV | bản mã | tag.
+     */
+    fun officerSignedBytes(caseToken: String, ephemeralPub: String, iv: String, ciphertext: String, authTag: String): ByteArray =
+        listOf(OFFICER_SIGNATURE_DOMAIN, caseToken, ephemeralPub, iv, ciphertext, authTag)
+            .joinToString("|") { it.trim() }
+            .toByteArray(Charsets.UTF_8)
+
+    /** Kiểm chữ ký ECDSA (SHA256withECDSA, DER hex). Sai định dạng / sai chữ ký -> false. */
+    fun verifySignature(publicKeyHex: String, data: ByteArray, signatureHex: String?): Boolean {
+        if (signatureHex.isNullOrBlank()) return false
+        return try {
+            val verifier = Signature.getInstance("SHA256withECDSA")
+            verifier.initVerify(importPublicKeyFromHex(publicKeyHex))
+            verifier.update(data)
+            verifier.verify(signatureHex.hexToByteArray())
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Tin nhắn "Ban Thanh tra" có đúng do Ban Thanh tra ký cho hồ sơ này không. */
+    fun isOfficerMessageAuthentic(
+        officerPublicKeyHex: String, caseToken: String,
+        ephemeralPub: String, iv: String, ciphertext: String, authTag: String, signatureHex: String?
+    ): Boolean = verifySignature(
+        officerPublicKeyHex, officerSignedBytes(caseToken, ephemeralPub, iv, ciphertext, authTag), signatureHex
+    )
+
     /**
      * HKDF-SHA256 (RFC 5869) sinh 32 bytes AES Key từ Shared Secret.
      */

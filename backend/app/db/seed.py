@@ -141,5 +141,7 @@ if __name__ == "__main__":
     from app.crypto.key_manager import key_manager
     _ = key_manager.rsa_public_numbers, key_manager.ec_public_key_hex
     Base.metadata.create_all(bind=engine)
+    from app.db.session import ensure_schema
+    ensure_schema(engine)
     with SessionLocal() as session:
         seed_database(session)

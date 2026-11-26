@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import List, Optional
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.anonymous import CaseEvidenceResponse, CaseMessageResponse
 
@@ -10,11 +10,8 @@ class CaseStatusUpdate(BaseModel):
 
 
 class OfficerReplyRequest(BaseModel):
-    ephemeral_pub_key: str
-    nonce_iv: str
-    encrypted_message: str
-    auth_tag: str
-    digital_signature: str
+    """Nội dung phản hồi (qua TLS). Server mã hóa tới khóa hồ sơ và ký bằng khóa Ban Thanh tra."""
+    message: str = Field(..., min_length=1, max_length=5000)
 
 
 class OfficerCaseSummary(BaseModel):

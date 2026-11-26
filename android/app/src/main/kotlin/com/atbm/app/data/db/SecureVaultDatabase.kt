@@ -217,6 +217,13 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
         db.close()
     }
 
+    /** Xóa một hồ sơ khỏi kho (dùng khi máy chủ từ chối hồ sơ vừa gửi). */
+    fun deleteCase(caseToken: String) {
+        val db = writable()
+        db.delete(TABLE_CASES, "$COL_TOKEN = ?", arrayOf(caseToken))
+        db.close()
+    }
+
     /**
      * Đánh dấu hồ sơ đã đọc và cập nhật số lượng tin nhắn hiện tại.
      */

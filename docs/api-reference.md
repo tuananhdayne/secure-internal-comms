@@ -205,6 +205,7 @@ Hệ thống phân chia 2 nhóm endpoints rõ rệt:
 }
 ```
 *(Trường `digital_signature` bắt buộc phải là chữ ký số ECDSA được ký bằng `case_private_key` của vụ việc).*
+- **`409 Conflict`:** bản mã `encrypted_message` trùng với tin đã có của hồ sơ (gửi lại gói tin cũ).
 
 ---
 
@@ -240,4 +241,7 @@ Hệ thống phân chia 2 nhóm endpoints rõ rệt:
 ### 6.4. Gửi phản hồi điều tra tới người tố cáo
 - **URL:** `POST /api/v1/officer/cases/{case_id}/reply`
 - **Headers:** `Authorization: Bearer <OFFICER_JWT_TOKEN>`
-- **Request Body (JSON):** Gói tin mã hóa ECIES bằng `case_public_key` của vụ việc.
+- **Request Body (JSON):** `{"message": "Nội dung phản hồi"}` (1–5000 ký tự, qua TLS).
+- Server mã hóa ECIES tới `case_public_key` và ký bằng khóa EC Ban Thanh tra (xem `docs/protocol.md`,
+  mục Kênh trao đổi). Không còn nhận bản mã / chữ ký do client tự gửi (trả `422`).
+- **Response `201 Created`:** tin nhắn đã lưu (`digital_signature` = chữ ký ECDSA hex của Ban Thanh tra).

@@ -3,12 +3,17 @@ package com.atbm.app.data.api
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.security.KeyStore
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 
 /**
  * Quản lý kết nối mạng Retrofit tập trung cho ứng dụng Android ATBM.
@@ -91,24 +96,46 @@ object NetworkClient {
         return parsed.isHttps && parsed.host.isNotBlank()
     }
 
-    private fun buildApis(baseUrl: String): Pair<IdentifiedApi, AnonymousApi> {
-        val okHttpClient = OkHttpClient.Builder()
-            // KHÔNG gắn HttpLoggingInterceptor: log BODY sẽ ghi mật khẩu, JWT và dữ liệu hồ sơ ra logcat.
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
-            .build()
+    private fun baseClient(): OkHttpClient.Builder = OkHttpClient.Builder()
+        // KHÔNG gắn HttpLoggingInterceptor: log BODY sẽ ghi mật khẩu, JWT và dữ liệu hồ sơ ra logcat.
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
 
-        val r = Retrofit.Builder()
+    /**
+     * Client cho luồng ẨN DANH, tách hẳn khỏi luồng đăng nhập:
+     * - ConnectionPool riêng: không bao giờ đi chung một kết nối TCP/TLS với request mang JWT
+     *   (đi chung thì máy chủ / proxy ghép được "kết nối của nhân viên X" với hồ sơ ẩn danh).
+     * - SSLContext riêng: không dùng lại phiên TLS (session ticket / session ID) của luồng đăng nhập.
+     *   TrustManager mặc định vẫn tuân theo network_security_config.xml (CA nội bộ / CA hệ thống).
+     */
+    private fun anonymousClient(): OkHttpClient {
+        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        tmf.init(null as KeyStore?)
+        val trustManager = tmf.trustManagers.filterIsInstance<X509TrustManager>().first()
+        val sslContext = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustManager), null) }
+        return baseClient()
+            .connectionPool(ConnectionPool(1, 30, TimeUnit.SECONDS))
+            .sslSocketFactory(sslContext.socketFactory, trustManager)
+            .build()
+    }
+
+    private fun buildApis(baseUrl: String): Pair<IdentifiedApi, AnonymousApi> {
+        val identified = Retrofit.Builder()
             .baseUrl(baseUrl)
-            .client(okHttpClient)
+            .client(baseClient().connectionPool(ConnectionPool()).build())
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+        val anonymous = Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(anonymousClient())
             .addConverterFactory(GsonConverterFactory.create())
             .build()
 
-        retrofit = r
+        retrofit = identified
         return Pair(
-            r.create(IdentifiedApi::class.java),
-            r.create(AnonymousApi::class.java)
+            identified.create(IdentifiedApi::class.java),
+            anonymous.create(AnonymousApi::class.java)
         )
     }
 }

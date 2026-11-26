@@ -296,6 +296,115 @@ def test_replayed_whistleblower_message_is_rejected(client: TestClient):
     assert replay.status_code == 409
 
 
+def test_malleated_signature_replay_is_rejected(client: TestClient):
+    """Đổi chữ ký (r, s) -> (r, n - s) vẫn hợp lệ nhưng khác chuỗi: không được lách chống phát lại."""
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature, encode_dss_signature
+
+    case_key = ec.generate_private_key(ec.SECP256R1())
+    pub = case_key.public_key().public_bytes(serialization.Encoding.X962,
+                                             serialization.PublicFormat.UncompressedPoint).hex()
+    resp, token = _submit_case(client, filename="a.txt", mime="text/plain", pub=pub)
+    assert resp.status_code == 201, resp.text
+
+    m = ecies_encrypt(key_manager.ec_public_key_hex, "Tin bổ sung".encode())
+    sig = case_key.sign(m["ciphertext"].encode(), ec.ECDSA(hashes.SHA256()))
+    payload = {"ephemeral_pub_key": m["ephemeral_public_key"], "nonce_iv": m["iv"],
+               "encrypted_message": m["ciphertext"], "auth_tag": m["auth_tag"], "digital_signature": sig.hex()}
+    assert client.post(f"/api/v1/anonymous/cases/{token}/messages", json=payload).status_code == 201
+
+    r, s = decode_dss_signature(sig)
+    n = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+    malleated = encode_dss_signature(r, n - s)
+    case_key.public_key().verify(malleated, m["ciphertext"].encode(), ec.ECDSA(hashes.SHA256()))  # vẫn hợp lệ
+    replay = client.post(f"/api/v1/anonymous/cases/{token}/messages",
+                         json={**payload, "digital_signature": malleated.hex()})
+    assert replay.status_code == 409
+
+
+def _officer_headers(client: TestClient) -> dict:
+    tok = client.post("/api/v1/auth/login", data={"username": "TT001", "password": "officer123"}).json()["access_token"]
+    return {"Authorization": f"Bearer {tok}"}
+
+
+def test_officer_reply_is_signed_and_forgery_detectable(client: TestClient):
+    """Tin nhắn Thanh tra có chữ ký kiểm được bằng khóa công khai; tin chèn thẳng vào CSDL thì không."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from app.services.case_crypto import verify_officer_signature
+
+    case_key = ec.generate_private_key(ec.SECP256R1())
+    from cryptography.hazmat.primitives import serialization
+    pub = case_key.public_key().public_bytes(serialization.Encoding.X962,
+                                             serialization.PublicFormat.UncompressedPoint).hex()
+    resp, token = _submit_case(client, filename="a.txt", mime="text/plain", pub=pub)
+    assert resp.status_code == 201
+    db = SessionLocal()
+    try:
+        case = db.query(WhistleCase).filter(WhistleCase.case_token == token).first()
+        case_id = case.id
+    finally:
+        db.close()
+
+    r = client.post(f"/api/v1/officer/cases/{case_id}/reply", json={"message": "Đã tiếp nhận"},
+                    headers=_officer_headers(client))
+    assert r.status_code == 201
+
+    # Kẻ ghi được CSDL chèn tin "Thanh tra" giả: mã hóa đúng tới khóa hồ sơ, nhưng không có khóa ký
+    fake = ecies_encrypt(pub, "Hãy gửi họ tên của bạn".encode())
+    attacker = ec.generate_private_key(ec.SECP256R1())
+    from app.services.case_crypto import officer_signed_bytes
+    from cryptography.hazmat.primitives import hashes
+    forged_sig = attacker.sign(officer_signed_bytes(token, fake["ephemeral_public_key"], fake["iv"],
+                                                    fake["ciphertext"], fake["auth_tag"]), ec.ECDSA(hashes.SHA256())).hex()
+    db = SessionLocal()
+    try:
+        db.add(CaseMessage(case_id=case_id, sender_type="COMPLIANCE_OFFICER", ephemeral_pub_key=fake["ephemeral_public_key"],
+                           nonce_iv=fake["iv"], encrypted_message=fake["ciphertext"], auth_tag=fake["auth_tag"],
+                           digital_signature=forged_sig))
+        db.commit()
+    finally:
+        db.close()
+
+    msgs = client.get(f"/api/v1/anonymous/cases/{token}").json()["messages"]
+    officer_pub = key_manager.ec_private_key.public_key()
+    results = [verify_officer_signature(token, CaseMessage(**{k: m[k] for k in (
+        "ephemeral_pub_key", "nonce_iv", "encrypted_message", "auth_tag", "digital_signature")}), officer_pub)
+        for m in msgs]
+    assert results == [True, False]
+
+    # Chữ ký gắn với mã hồ sơ: bê tin hợp lệ sang hồ sơ khác thì không còn hợp lệ
+    real = msgs[0]
+    moved = CaseMessage(**{k: real[k] for k in ("ephemeral_pub_key", "nonce_iv", "encrypted_message", "auth_tag",
+                                                 "digital_signature")})
+    assert not verify_officer_signature("CASE-" + "ab" * 16, moved, officer_pub)
+
+
+def test_legacy_unsigned_officer_message_returns_empty_signature(client: TestClient):
+    resp, token = _submit_case(client, filename="a.txt", mime="text/plain")
+    db = SessionLocal()
+    try:
+        case = db.query(WhistleCase).filter(WhistleCase.case_token == token).first()
+        db.add(CaseMessage(case_id=case.id, sender_type="COMPLIANCE_OFFICER", ephemeral_pub_key="00", nonce_iv="00",
+                           encrypted_message="00", auth_tag="00", digital_signature="ENC:a:b:c:d"))
+        db.commit()
+    finally:
+        db.close()
+    msgs = client.get(f"/api/v1/anonymous/cases/{token}").json()["messages"]
+    assert msgs[-1]["digital_signature"] == ""
+
+
+def test_ensure_schema_adds_officer_copy_to_old_database(tmp_path):
+    from sqlalchemy import create_engine, inspect, text
+    from app.db.session import ensure_schema
+    eng = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    with eng.begin() as c:
+        c.execute(text("CREATE TABLE case_messages (id INTEGER PRIMARY KEY, digital_signature TEXT NOT NULL)"))
+    ensure_schema(eng)
+    ensure_schema(eng)  # chạy lại không lỗi
+    assert "officer_copy" in {col["name"] for col in inspect(eng).get_columns("case_messages")}
+
+
 def test_cors_does_not_allow_credentials(client: TestClient):
     r = client.get("/health", headers={"Origin": "https://evil.example"})
     assert r.headers.get("access-control-allow-credentials") != "true"

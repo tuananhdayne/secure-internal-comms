@@ -23,7 +23,7 @@ from app.core.config import settings
 from app.core.logging import setup_logging
 from app.core.middleware import app_middleware
 from app.crypto.key_manager import key_manager
-from app.db.session import Base, engine
+from app.db.session import Base, engine, ensure_schema
 
 setup_logging()
 logger = logging.getLogger("app.startup")
@@ -39,6 +39,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             "(python -c \"import secrets; print(secrets.token_urlsafe(48))\").", settings.KEYS_DIR
         )
     Base.metadata.create_all(bind=engine)
+    ensure_schema(engine)
     _ = key_manager.rsa_public_numbers  # sinh / nạp khóa RSA ký mù
     _ = key_manager.ec_public_key_hex    # sinh / nạp khóa EC giải mã
     _ = settings.uploads_path            # tạo uploads/evidences, uploads/docs

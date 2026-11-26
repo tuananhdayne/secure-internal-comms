@@ -293,7 +293,8 @@ def test_compliance_officer_web_portal_access_and_actions(client: TestClient):
     assert len(anon_messages) >= 1
     for m in anon_messages:
         assert "Phản hồi điều tra bảo mật E2EE" not in m["digital_signature"]
-        assert m["digital_signature"] == "OFFICER_P256_VERIFIED_SIGNATURE"
+        assert not m["digital_signature"].startswith("ENC:")  # không lộ bản sao nội bộ
+        bytes.fromhex(m["digital_signature"])                  # là chữ ký ECDSA thật (hex DER)
 
 
 def test_case_code_matches_mobile_rule():

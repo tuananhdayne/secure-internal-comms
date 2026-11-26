@@ -50,3 +50,14 @@ def test_ecdsa_vector_verifies():
     v = VECTORS["ecdsa"]
     pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), bytes.fromhex(v["public_hex"]))
     pub.verify(bytes.fromhex(v["signature_der_hex"]), v["message_utf8"].encode("utf-8"), ec.ECDSA(hashes.SHA256()))
+
+
+def test_officer_message_vector():
+    """Dữ liệu ký của tin nhắn Thanh tra phải khớp từng byte với app (EciesHelper.officerSignedBytes)."""
+    from app.services.case_crypto import officer_signed_bytes
+    v = VECTORS["officer_message"]
+    signed = officer_signed_bytes(v["case_token"], v["ephemeral_pub_key"], v["nonce_iv"],
+                                  v["encrypted_message"], v["auth_tag"])
+    assert signed.hex() == v["expected_signed_hex"]
+    pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), bytes.fromhex(v["officer_public_hex"]))
+    pub.verify(bytes.fromhex(v["signature_der_hex"]), signed, ec.ECDSA(hashes.SHA256()))

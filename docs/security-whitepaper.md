@@ -96,9 +96,10 @@ Do $r$ được chọn độc lập và ngẫu nhiên theo phân phối đều t
 |---|---|---|
 | **Kẻ ngoài / Hacker** | Thử nộp hồ sơ giả mạo, spam hệ thống | **Chữ ký mù RSA:** Không có chữ ký $s$ hợp lệ từ Officer $\rightarrow$ Bị từ chối HTTP 400. |
 | **Admin biến chất** | Quyền root máy chủ, đọc CSDL SQLite, đọc log mạng | **Kiến trúc CSDL 2 Cụm:** Cụm 2 hoàn toàn không có `user_id`, `ip_address`. Middleware tẩy sạch Header IP. |
-| **Tấn công tương quan thời gian (Timing Attack)** | So khớp giờ xin chữ ký mù ở Cụm 1 với giờ nộp hồ sơ ở Cụm 2 | **1. Quota không timestamp:** Bảng `blind_sign_quotas` chỉ có cột đếm `request_count`.<br>**2. Time-Bucketing:** Cột `created_bucket` làm tròn giờ chẵn (`minute=0, second=0`). |
+| **Tấn công tương quan thời gian (Timing Attack)** | So khớp giờ xin chữ ký mù ở Cụm 1 với giờ nộp hồ sơ ở Cụm 2 | **1. Quota không timestamp:** Bảng `blind_sign_quotas` chỉ có cột đếm `request_count`.<br>**2. Time-Bucketing:** Cột `created_bucket` làm tròn giờ chẵn (`minute=0, second=0`).<br>**3. Trễ ngẫu nhiên 20–60 giây** giữa lúc xin chữ ký và lúc nộp; luồng ẩn danh dùng kết nối TCP/TLS và phiên TLS riêng, không đi chung với request có JWT. |
 | **Tráo đổi file bằng chứng trên đĩa** | Admin sửa/tráo file trong thư mục `./uploads/` | **1. File Hash nhúng vào $H$:** Tráo 1 byte file $\rightarrow$ Mã băm $H$ lệch $\rightarrow$ Chữ ký $s$ sai.<br>**2. AES-256-GCM:** Toàn bộ file bằng chứng bị mã hóa bởi `File_Key` trước khi lưu trên đĩa. |
-| **Lộ vị trí qua ảnh hiện trường** | File ảnh JPEG có nhúng GPS coordinates của người chụp | **Metadata Sanitizer:** Giải mã thành Raw Pixels và nén lại JPEG mới, tẩy sạch 100% EXIF & GPS. |
+| **Lộ vị trí qua ảnh / video hiện trường** | Ảnh có EXIF GPS; video có tọa độ, tên máy, thời điểm quay; tên tệp gốc lộ ngày giờ | **Metadata Sanitizer:** ảnh giải mã thành điểm ảnh rồi nén lại JPEG mới; video/ghi âm chép luồng sang MP4 mới, xóa thời điểm và hộp metadata. Không làm sạch được thì từ chối gửi. Tên tệp đổi thành `tep_<n>`. |
+| **Giả danh Ban Thanh tra trong kênh trao đổi** | Kẻ ghi được CSDL chèn tin "Thanh tra" yêu cầu người tố giác khai danh tính | Mọi tin Thanh tra được ký ECDSA bằng khóa Ban Thanh tra (gắn mã hồ sơ); app ẩn tin có chữ ký sai. |
 | **Cưỡng ép mở điện thoại (Duress Attack)** | Kẻ xấu bắt ép nhân viên mở app kiểm tra bằng chứng | **Panic PIN (999999):** Ghi đè ngẫu nhiên (Forensic Shredding) và xóa sạch DB SQLCipher trong 1 giây. |
 
 ---

@@ -45,6 +45,8 @@ fun VaultScreen(
     var casesList by remember { mutableStateOf<List<SecureVaultDatabase.VaultCaseItem>>(emptyList()) }
     var selectedCase by remember { mutableStateOf<SecureVaultDatabase.VaultCaseItem?>(null) }
     var serverCaseDetail by remember { mutableStateOf<CaseDetailResponse?>(null) }
+    // Khóa công khai Ban Thanh tra để kiểm chữ ký tin nhắn (null = chưa tải được -> không hiển thị tin Thanh tra)
+    var officerPubHex by remember { mutableStateOf<String?>(null) }
     var chatInput by remember { mutableStateOf("") }
     var showPanicDialog by remember { mutableStateOf(false) }
     var showCodeDialog by remember { mutableStateOf(false) }
@@ -146,6 +148,10 @@ fun VaultScreen(
                                     chatError = null
                                     scope.launch(Dispatchers.IO) {
                                         try {
+                                            if (officerPubHex == null) {
+                                                val keys = NetworkClient.identifiedApi.getOfficerPublicKeys("").body()
+                                                withContext(Dispatchers.Main) { officerPubHex = keys?.chatPubHex }
+                                            }
                                             val resp = NetworkClient.anonymousApi.getCaseStatus(c.caseToken)
                                             if (resp.isSuccessful && resp.body() != null) {
                                                 val detail = resp.body()!!
@@ -288,7 +294,21 @@ fun VaultScreen(
                                         val senderText = if (isFromMe) "Bạn" else "Ban Thanh tra"
                                         
                                         var decryptedText = if (isFromMe) "(Tin nhắn bạn đã gửi — chỉ Ban Thanh tra đọc được)" else ""
-                                        if (!isFromMe) {
+                                        // Chỉ hiển thị tin "Ban Thanh tra" khi chữ ký hợp lệ: tin chèn giả vào hệ thống
+                                        // (không có khóa ký của Ban Thanh tra) bị ẩn, tránh bị lừa khai thông tin cá nhân.
+                                        val authentic = isFromMe || officerPubHex?.let { pub ->
+                                            EciesHelper.isOfficerMessageAuthentic(
+                                                pub, curCase.caseToken, msg.ephemeralPublicKey, msg.iv,
+                                                msg.ciphertext, msg.authTag, msg.senderSignature
+                                            )
+                                        } == true
+                                        if (!isFromMe && !authentic) {
+                                            decryptedText = if (officerPubHex == null)
+                                                "(Chưa kiểm tra được tin nhắn này. Vui lòng kiểm tra kết nối rồi mở lại.)"
+                                            else
+                                                "(Tin nhắn này không xác thực được là của Ban Thanh tra nên đã bị ẩn. Đừng làm theo bất kỳ yêu cầu nào không đến từ đây.)"
+                                        }
+                                        if (!isFromMe && authentic) {
                                             try {
                                                 val privKey = EciesHelper.importPrivateKeyFromHex(curCase.casePrivateKeyHex)
                                                 val raw = EciesHelper.eciesDecrypt(
@@ -344,8 +364,8 @@ fun VaultScreen(
                                             scope.launch(Dispatchers.IO) {
                                                 try {
                                                     val privKey = EciesHelper.importPrivateKeyFromHex(curCase.casePrivateKeyHex)
-                                                    val officerPubHex = NetworkClient.identifiedApi.getOfficerPublicKeys("").body()?.chatPubHex
-                                                    if (officerPubHex == null) {
+                                                    val sendKeyHex = NetworkClient.identifiedApi.getOfficerPublicKeys("").body()?.chatPubHex
+                                                    if (sendKeyHex == null) {
                                                         withContext(Dispatchers.Main) {
                                                             chatError = "Không thể kết nối tới hệ thống. Vui lòng thử lại."
                                                             isSending = false
@@ -353,7 +373,7 @@ fun VaultScreen(
                                                         return@launch
                                                     }
                                                     val encMsg = EciesHelper.eciesEncrypt(
-                                                        officerPubHex,
+                                                        sendKeyHex,
                                                         textToSend.toByteArray(Charsets.UTF_8)
                                                     )
                                                     // Ký số ECDSA trên nội dung encrypted_message

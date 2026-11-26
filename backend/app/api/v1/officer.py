@@ -15,7 +15,7 @@ from app.models.anonymous import CaseEvidence, CaseMessage, WhistleCase
 from app.models.identified import User
 from app.schemas.anonymous import CaseEvidenceResponse, CaseMessageResponse
 from app.schemas.officer import CaseStatusUpdate, DecryptedCaseResponse, OfficerCaseSummary, OfficerReplyRequest
-from app.services.case_crypto import decrypt_case_payload
+from app.services.case_crypto import build_officer_reply, decrypt_case_payload
 from app.services.evidence import evidence_response, is_placeholder
 from app.core.config import settings
 from app.services.audit import Action, record as audit
@@ -35,6 +35,11 @@ def _get_case(db: Session, case_id: int, *, with_children: bool = False) -> Whis
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ERR_CASE_NOT_FOUND)
     return case
+
+
+def _officer_view(m: CaseMessage) -> CaseMessageResponse:
+    """Không trả bản sao nội bộ (officer_copy) — chỉ các trường của kênh trao đổi."""
+    return CaseMessageResponse.model_validate(m)
 
 
 def _summary(case: WhistleCase) -> OfficerCaseSummary:
@@ -85,7 +90,7 @@ def decrypt_case_details(
                                  file_sha256_hash=e.file_sha256_hash, mime_type=e.mime_type)
             for e in case.evidences if not is_placeholder(e.file_url, e.mime_type)
         ],
-        messages=[CaseMessageResponse.model_validate(m) for m in case.messages],
+        messages=[_officer_view(m) for m in case.messages],
     )
 
 
@@ -116,17 +121,20 @@ def reply_to_anonymous_whistleblower(
     current_user: User = Depends(officer_only),
     db: Session = Depends(get_db),
 ) -> CaseMessageResponse:
-    """Lưu tin nhắn E2EE mà client của Thanh tra đã tự mã hóa tới `case_public_key`."""
+    """Gửi phản hồi tới người tố giác: mã hóa tới `case_public_key` và ký bằng khóa Ban Thanh tra.
+
+    Trước đây client tự gửi bản mã + "chữ ký" tùy ý và server lưu nguyên -> app không kiểm được
+    tin nhắn có thật của Thanh tra hay không. Nay chỉ server (giữ khóa EC) tạo được tin hợp lệ.
+    """
     case = _get_case(db, case_id)
-    message = CaseMessage(
-        case_id=case.id,
-        sender_type=SenderType.OFFICER,
-        ephemeral_pub_key=reply_in.ephemeral_pub_key.strip(),
-        nonce_iv=reply_in.nonce_iv.strip(),
-        encrypted_message=reply_in.encrypted_message.strip(),
-        auth_tag=reply_in.auth_tag.strip(),
-        digital_signature=reply_in.digital_signature.strip(),
-    )
+    text = reply_in.message.strip()
+    if not text:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nội dung phản hồi trống.")
+    try:
+        message = build_officer_reply(case, text)
+    except ValueError:  # khóa hồ sơ hỏng -> không mã hóa được tới người tố giác
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Không thể gửi phản hồi cho hồ sơ này (khóa hồ sơ không hợp lệ).")
     db.add(message)
     db.commit()
     audit(db, current_user, Action.CASE_REPLY, f"case:{case.id}")

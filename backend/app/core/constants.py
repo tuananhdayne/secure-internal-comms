@@ -35,11 +35,15 @@ class SenderType:
     OFFICER = "COMPLIANCE_OFFICER"
 
 
-# Tiền tố trong cột `digital_signature` của tin nhắn do Thanh tra gửi qua Web:
-# "ENC:<eph_pub>:<iv>:<ciphertext>:<tag>" = bản sao mã hóa cho chính Ban Thanh tra.
+# Bản sao tin nhắn Thanh tra mã hóa cho chính Ban Thanh tra (cột case_messages.officer_copy):
+# "ENC:<eph_pub>:<iv>:<ciphertext>:<tag>". Bản ghi cũ (trước khi có chữ ký) để chuỗi này trong
+# cột `digital_signature` — vẫn đọc được nhưng KHÔNG có chữ ký, app hiển thị là chưa xác thực.
 OFFICER_COPY_PREFIX = "ENC:"
-# Bản ghi cũ (trước khi vá) lưu bản rõ sau tiền tố này.
+# Bản ghi rất cũ lưu bản rõ sau tiền tố này (trong digital_signature).
 LEGACY_OFFICER_NOTE_PREFIX = "OFFICER_NOTE:"
+# Tiền tố phân tách miền cho chữ ký ECDSA của tin nhắn Thanh tra (xem services/case_crypto.py
+# `officer_signed_bytes` và docs/protocol.md).
+OFFICER_SIGNATURE_DOMAIN = "ATBM-OFFICER-MSG-v1"
 
 # Dấu phân cách tiêu đề / nội dung bên trong bản rõ ECIES của hồ sơ.
 TITLE_DESC_SEPARATOR = "|||"

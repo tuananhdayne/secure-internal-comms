@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.atbm.app.domain.submission.SelectedEvidenceFile
 import com.atbm.app.domain.submission.executeFullWhistleblowerFlow
+import com.atbm.app.domain.submission.keepsHiddenInfo
 import com.atbm.app.ui.components.DisplayText
 import com.atbm.app.ui.theme.*
 import kotlinx.coroutines.launch
@@ -110,6 +111,9 @@ fun WhistleblowerScreen(
         }
     }
 
+    // Đang gửi (có bước chờ ngẫu nhiên ~1 phút): chặn nút Back hệ thống để không hủy giữa chừng
+    androidx.activity.compose.BackHandler(enabled = isProcessing) {}
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -123,7 +127,8 @@ fun WhistleblowerScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (currentStep > 1 && !isProcessing) { currentStep -= 1; statusMessage = null } else onNavigateBack()
+                        if (isProcessing) return@IconButton  // đang gửi: rời màn hình sẽ hủy việc gửi
+                        if (currentStep > 1) { currentStep -= 1; statusMessage = null } else onNavigateBack()
                     }) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Quay lại", tint = TextPrimary)
                     }
@@ -257,7 +262,7 @@ fun WhistleblowerScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "Ảnh, video, ghi âm hoặc tài liệu. Thông tin vị trí và thiết bị trong ảnh sẽ được tự động xóa trước khi gửi.",
+                            "Ảnh, video, ghi âm hoặc tài liệu. Thông tin vị trí, thiết bị và tên tệp trong ảnh, video, ghi âm sẽ được tự động xóa trước khi gửi.",
                             fontSize = 11.sp,
                             color = TextSecondary,
                             lineHeight = 16.sp
@@ -351,6 +356,14 @@ fun WhistleblowerScreen(
                                                         fontSize = 10.sp,
                                                         color = TextSecondary
                                                     )
+                                                    if (fileItem.keepsHiddenInfo()) {
+                                                        Text(
+                                                            text = "Tệp này được gửi nguyên bản và có thể còn tên người soạn, ngày tạo. Nên xuất lại hoặc chụp ảnh tài liệu nếu lo ngại.",
+                                                            fontSize = 10.sp,
+                                                            color = Color(0xFFF59E0B),
+                                                            lineHeight = 13.sp
+                                                        )
+                                                    }
                                                 }
                                             }
                                             IconButton(
@@ -408,7 +421,7 @@ fun WhistleblowerScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         PrivacyPoint(Icons.Outlined.VisibilityOff, "Không ai biết bạn là người gửi — kể cả Ban Thanh tra và Quản trị viên.")
                         PrivacyPoint(Icons.Outlined.Lock, "Nội dung được khóa ngay trên điện thoại, chỉ Ban Thanh tra mở được.")
-                        PrivacyPoint(Icons.Outlined.LocationOff, "Vị trí và thông tin thiết bị trong ảnh được xóa trước khi gửi.")
+                        PrivacyPoint(Icons.Outlined.LocationOff, "Vị trí, thông tin thiết bị và tên tệp gốc của ảnh, video, ghi âm được xóa trước khi gửi.")
 
                         Spacer(modifier = Modifier.height(20.dp))
 

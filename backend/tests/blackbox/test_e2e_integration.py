@@ -181,17 +181,9 @@ def test_complete_end_to_end_flow(client: TestClient):
 
     # Ban Thanh tra gửi phản hồi mã hóa E2EE tới Người tố cáo
     reply_raw = "Ban Thanh tra đã tiếp nhận và đang tiến hành kiểm tra đột xuất tại chi nhánh."
-    reply_payload = ecies_encrypt(case_pub_hex, reply_raw.encode("utf-8"))
-
     officer_reply = client.post(
         f"/api/v1/officer/cases/{case_id}/reply",
-        json={
-            "ephemeral_pub_key": reply_payload["ephemeral_public_key"],
-            "nonce_iv": reply_payload["iv"],
-            "encrypted_message": reply_payload["ciphertext"],
-            "auth_tag": reply_payload["auth_tag"],
-            "digital_signature": "OFFICER_SIGNATURE_HEX"
-        },
+        json={"message": reply_raw},
         headers=officer_headers
     )
     assert officer_reply.status_code == 201
@@ -217,3 +209,16 @@ def test_complete_end_to_end_flow(client: TestClient):
         tag_hex=officer_msg["auth_tag"]
     )
     assert "Ban Thanh tra đã tiếp nhận" in decrypted_reply_bytes.decode("utf-8")
+
+    # Người tố cáo xác minh tin nhắn đúng là của Ban Thanh tra (khóa công khai lấy từ /public-keys)
+    from cryptography.hazmat.primitives import hashes as _h
+    from cryptography.hazmat.primitives.asymmetric import ec as _ec
+    from app.services.case_crypto import officer_signed_bytes
+    officer_pub = _ec.EllipticCurvePublicKey.from_encoded_point(
+        _ec.SECP256R1(), bytes.fromhex(client.get("/api/v1/compliance/public-keys").json()["chat_pub_hex"]))
+    officer_pub.verify(
+        bytes.fromhex(officer_msg["digital_signature"]),
+        officer_signed_bytes(case_token, officer_msg["ephemeral_pub_key"], officer_msg["nonce_iv"],
+                             officer_msg["encrypted_message"], officer_msg["auth_tag"]),
+        _ec.ECDSA(_h.SHA256()),
+    )

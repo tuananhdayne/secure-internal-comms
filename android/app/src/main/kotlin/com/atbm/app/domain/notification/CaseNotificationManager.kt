@@ -1,9 +1,9 @@
 package com.atbm.app.domain.notification
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.atbm.app.data.api.NetworkClient
 import com.atbm.app.data.db.SecureVaultDatabase
@@ -21,49 +21,67 @@ import kotlinx.coroutines.withContext
  */
 object CaseNotificationManager {
 
-    const val CHANNEL_ID = "atbm_case_notifications"
-    private const val CHANNEL_NAME = "Cập nhật tố giác"
-    private const val CHANNEL_DESC = "Thông báo khi Ban Thanh tra phản hồi hoặc cập nhật tiến độ xử lý tố giác của bạn"
+    /*
+     * THÔNG BÁO KHÔNG ĐƯỢC LÀM LỘ NGƯỜI TỐ GIÁC:
+     * - Nội dung trung tính, KHÔNG có mã hồ sơ (Ban Thanh tra thấy cùng mã trên cổng web -> ai thấy
+     *   thông báo là ghép được người với hồ sơ) và không nhắc tới "tố giác" / "Ban Thanh tra".
+     * - VISIBILITY_SECRET: không hiện gì trên màn hình khóa.
+     * - Gộp mọi cập nhật thành MỘT thông báo cố định (không lộ số lượng hồ sơ).
+     * - IMPORTANCE_DEFAULT: không bật pop-up (heads-up) đè lên màn hình khi người khác đang nhìn.
+     */
+    const val CHANNEL_ID = "atbm_general"
+    private const val LEGACY_CHANNEL_ID = "atbm_case_notifications"
+    private const val CHANNEL_NAME = "Thông báo chung"
+    private const val CHANNEL_DESC = "Thông báo từ Cổng Nội Bộ"
+    private const val NOTIFICATION_ID = 1001
+
+    internal const val NEUTRAL_TITLE = "Cổng Nội Bộ"
+    internal const val NEUTRAL_TEXT = "Bạn có thông báo mới. Mở ứng dụng để xem."
 
     /**
-     * Khởi tạo Notification Channel cho Android 8.0+ (API 26+).
+     * Khởi tạo Notification Channel (minSdk 26 nên luôn có channel).
+     * Mức hiển thị trên màn hình khóa của kênh không đổi được sau khi tạo, nên dùng kênh mới và xóa
+     * kênh cũ "Cập nhật tố giác" (đã tạo ở bản trước với mức hiển thị mặc định).
      */
     fun initChannel(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val importance = NotificationManager.IMPORTANCE_HIGH
-            val channel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, importance).apply {
-                description = CHANNEL_DESC
-                enableVibration(true)
-            }
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            manager?.createNotificationChannel(channel)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+        val channel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = CHANNEL_DESC
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
+            setShowBadge(false)
         }
+        manager.createNotificationChannel(channel)
     }
 
     /**
-     * Bắn Local System Notification khi phát hiện cập nhật mới.
+     * Hiện thông báo trung tính "có thông báo mới" (luôn cùng nội dung, cùng ID).
      */
-    fun showLocalNotification(
-        context: Context,
-        title: String,
-        message: String,
-        notificationId: Int
-    ) {
+    fun showNeutralNotification(context: Context) {
         initChannel(context)
         try {
             val builder = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(com.atbm.app.R.drawable.ic_stat_shield)
                 .setColor(0xFF2547D0.toInt())
-                .setContentTitle(title)
-                .setContentText(message)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentTitle(NEUTRAL_TITLE)
+                .setContentText(NEUTRAL_TEXT)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setAutoCancel(true)
 
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            manager?.notify(notificationId, builder.build())
+            manager?.notify(NOTIFICATION_ID, builder.build())
         } catch (_: Exception) {
             // Bảo vệ không crash nếu quyền bị chặn
+        }
+    }
+
+    /** Gỡ mọi thông báo của app (dùng khi xóa nhanh dữ liệu). */
+    fun cancelAll(context: Context) {
+        try {
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancelAll()
+        } catch (_: Exception) {
         }
     }
 
@@ -84,6 +102,7 @@ object CaseNotificationManager {
         }
 
         var unreadCount = 0
+        var anyUpdate = false
 
         for (c in cases) {
             try {
@@ -102,28 +121,15 @@ object CaseNotificationManager {
                             hasNewUpdate = true
                         )
 
-                        val notifTitle = "Tố giác ${com.atbm.app.ui.components.DisplayText.shortCaseCode(c.caseToken)} có cập nhật mới"
-                        val notifText = when {
-                            hasNewMessages && statusChanged ->
-                                "Ban Thanh tra đã gửi phản hồi mới và chuyển trạng thái thành “${com.atbm.app.ui.components.DisplayText.caseStatus(detail.status).text}”."
-                            hasNewMessages ->
-                                "Ban Thanh tra đã gửi cho bạn một tin nhắn mới."
-                            else ->
-                                "Trạng thái tố giác đã chuyển thành “${com.atbm.app.ui.components.DisplayText.caseStatus(detail.status).text}”."
-                        }
-
-                        showLocalNotification(
-                            context = context,
-                            title = notifTitle,
-                            message = notifText,
-                            notificationId = c.caseToken.hashCode()
-                        )
+                        anyUpdate = true
                     }
                 }
             } catch (_: Exception) {
                 // Tiếp tục kiểm tra các case khác nếu lỗi mạng
             }
         }
+
+        if (anyUpdate) showNeutralNotification(context)
 
         unreadCount = try {
             vault.getUnreadCount()

@@ -79,7 +79,10 @@ Nhấn nút **Gửi tố giác** ở góc dưới bên phải màn hình bảng 
 - Mỗi tố giác có một **mã ngắn** (ví dụ `#984047`) — Ban Thanh tra nhìn thấy cùng mã này.
 - Trạng thái: **Đã gửi** → **Chờ tiếp nhận** → **Đang xử lý** → **Đã xử lý xong** / **Không chấp nhận**.
 - Khi Ban Thanh tra phản hồi hoặc đổi trạng thái, bảng tin hiện thông báo
-  **"Có phản hồi mới từ Ban Thanh tra"** và điện thoại nhận thông báo.
+  **"Có phản hồi mới từ Ban Thanh tra"** (chỉ thấy khi đã mở ứng dụng).
+- Ngoài ứng dụng, điện thoại chỉ hiện thông báo chung **"Cổng Nội Bộ — Bạn có thông báo mới"**:
+  không có mã tố giác, không nhắc tới Ban Thanh tra và **không hiện trên màn hình khóa**, để người khác
+  nhìn vào điện thoại cũng không biết bạn đã gửi tố giác.
 - Nhấn vào tố giác để đọc tin nhắn và gửi thêm thông tin. Danh tính của bạn vẫn được giữ kín.
 
 > [!IMPORTANT]
@@ -92,7 +95,7 @@ Dùng khi bạn cần xóa ngay mọi dấu vết tố giác trên điện tho�
 2. Nhập **mã khẩn cấp**. Mã mặc định là `999999` — **hãy đổi ngay** bằng biểu tượng **chìa khóa/mật khẩu**
    cạnh nút xóa: nhập mã hiện tại, rồi mã mới 6–8 chữ số mà chỉ bạn biết.
 3. Nhấn **Xóa dữ liệu**. Toàn bộ tố giác đã lưu trên máy bị xóa vĩnh viễn, ứng dụng quay về
-   màn hình đăng nhập. Thao tác **không thể khôi phục**.
+   màn hình đăng nhập, các thông báo đang hiện cũng được gỡ. Thao tác **không thể khôi phục**.
 
 ---
 

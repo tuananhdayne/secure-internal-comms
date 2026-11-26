@@ -491,6 +491,8 @@ fun VaultScreen(
                                     // KÍCH HOẠT TIÊU HỦY DỮ LIỆU KHẨN CẤP
                                     val vault = SecureVaultDatabase(context)
                                     vault.emergencyWipe()
+                                    // Gỡ cả thông báo đang hiện, không để lại dấu vết trên thanh thông báo
+                                    com.atbm.app.domain.notification.CaseNotificationManager.cancelAll(context)
                                     showPanicDialog = false
                                     panicPinInput = ""
                                     onPanicWiped()

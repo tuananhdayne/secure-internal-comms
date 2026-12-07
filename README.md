@@ -155,6 +155,7 @@ Yêu cầu môi trường: **Python 3.11+**
 ./dev.sh run          # http://127.0.0.1:8000 (tự reload)
 ./dev.sh certs && ./dev.sh run-https   # HTTPS: https://localhost:8443 — xem docs/https-setup.md
 ./dev.sh apk          # build APK debug một lần -> dist/cong-noi-bo.apk (máy ảo + điện thoại thật)
+./dev.sh apk-demo     # APK bản phát hành để demo (chặn chụp màn hình), máy chủ cố định: ./dev.sh apk-demo 127.0.0.1
 ./dev.sh lan          # thử trên điện thoại thật cùng Wi‑Fi: chạy HTTPS + in IP để nhập vào app (chỉ để thử)
 # Trang đăng nhập web ẩn tài khoản dùng thử theo mặc định; đặt SHOW_DEMO_ACCOUNTS=true trong backend/.env khi demo
 ./dev.sh help         # toàn bộ lệnh

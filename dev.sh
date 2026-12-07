@@ -69,6 +69,23 @@ PYEOF
     echo "==> APK: dist/cong-noi-bo.apk"
     echo "    Cài: adb install -r dist/cong-noi-bo.apk  (hoặc gửi file sang điện thoại rồi mở để cài)"
     echo "    Chỉ cần cài lại khi sửa code app hoặc sau khi sinh CA mới (./dev.sh certs --new-ca)." ;;
+  apk-demo)       # APK bản phát hành để DEMO (chặn chụp màn hình): ./dev.sh apk-demo [127.0.0.1 | 10.0.2.2 | IP LAN]
+    HOST="${1:-127.0.0.1}"
+    BT="$(ls -d "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/*/ 2>/dev/null | sort -V | tail -1)"
+    [ -x "${BT}apksigner" ] || { echo "Không tìm thấy apksigner trong Android SDK build-tools"; exit 1; }
+    [ -f "$HOME/.android/debug.keystore" ] || { echo "Chưa có ~/.android/debug.keystore -> chạy ./dev.sh apk một lần trước"; exit 1; }
+    echo "==> Build bản phát hành, máy chủ cố định https://$HOST:8443/ ..."
+    (cd "$ROOT/android" && ./gradlew -q assembleRelease -Patbm.serverUrl="https://$HOST:8443/")
+    mkdir -p "$ROOT/dist"
+    OUT="$ROOT/dist/cong-noi-bo-demo-release.apk"
+    "${BT}zipalign" -f -p 4 "$ROOT/android/app/build/outputs/apk/release/app-release-unsigned.apk" "$OUT.tmp"
+    # Ký bằng khóa debug của máy này: CHỈ để demo, cài đè được lên bản debug. Bản giao thật ký bằng keystore riêng (docs/deploy.md).
+    "${BT}apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+      --ks-key-alias androiddebugkey --out "$OUT" "$OUT.tmp"
+    rm -f "$OUT.tmp" "$OUT.idsig"
+    echo "==> APK: dist/cong-noi-bo-demo-release.apk  (máy chủ: $HOST — không sửa được trong app)"
+    echo "    Cài: adb install -r dist/cong-noi-bo-demo-release.apk"
+    echo "    127.0.0.1 = điện thoại cắm cáp (cần adb reverse tcp:8443 tcp:8443); 10.0.2.2 = máy ảo; IP LAN = cùng Wi-Fi." ;;
   seed)           # Nạp dữ liệu mẫu (chỉ thêm tài khoản/bài viết còn thiếu)
     need_venv; cd "$BACKEND" && "$PY" -m app.db.seed ;;
   test)           # Toàn bộ pytest (CSDL tạm, không đụng app.db). Thêm tham số pytest tùy ý.

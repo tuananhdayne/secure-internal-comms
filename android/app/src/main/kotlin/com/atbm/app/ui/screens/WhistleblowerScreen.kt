@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.result.contract.ActivityResultContracts
@@ -104,9 +105,7 @@ fun WhistleblowerScreen(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isProcessing by remember { mutableStateOf(false) }
 
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
-    ) { uris: List<Uri> ->
+    val onFilesPicked: (List<Uri>) -> Unit = { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             val newItems = uris.map { uri ->
                 val (name, size) = queryUriFileInfo(context, uri)
@@ -125,6 +124,16 @@ fun WhistleblowerScreen(
             attachedFiles = attachedFiles + filtered
         }
     }
+    // Ghi âm / tài liệu: trình chọn tệp của hệ thống
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents(),
+        onResult = onFilesPicked
+    )
+    // Ảnh/Video: trình chọn ảnh của Android (chọn được cả ảnh lẫn video, không cần quyền đọc bộ nhớ)
+    val mediaPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(),
+        onResult = onFilesPicked
+    )
 
     // Đang gửi (có bước chờ ngẫu nhiên ~1 phút): chặn nút Back hệ thống để không hủy giữa chừng
     androidx.activity.compose.BackHandler(enabled = isProcessing) {}
@@ -289,7 +298,11 @@ fun WhistleblowerScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
-                                onClick = { filePickerLauncher.launch("image/*") },
+                                onClick = {
+                                    mediaPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                                    )
+                                },
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentCyan)

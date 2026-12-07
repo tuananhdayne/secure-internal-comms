@@ -21,6 +21,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -167,6 +169,8 @@ fun NewsfeedScreen(
             floatingActionButton = {
                 ExtendedFloatingActionButton(
                     onClick = onNavigateToWhistleblower,
+                    // Nhãn rõ ràng cho trình đọc màn hình (phần chữ của nút không được công bố trong cây trợ năng)
+                    modifier = Modifier.semantics { contentDescription = "Gửi tố giác" },
                     containerColor = AccentCyan,
                     contentColor = Color(0xFF0F172A),
                     icon = { Icon(Icons.Outlined.RecordVoiceOver, contentDescription = null) },

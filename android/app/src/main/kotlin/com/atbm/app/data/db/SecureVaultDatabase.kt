@@ -2,14 +2,18 @@ package com.atbm.app.data.db
 
 import android.content.ContentValues
 import android.content.Context
-import net.sqlcipher.database.SQLiteDatabase
-import net.sqlcipher.database.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 import java.io.File
 import java.security.SecureRandom
 
 /**
  * Kho Lưu Trữ Bí Mật Cục Bộ Mã Hóa (Secure Vault) trên Android.
- * Sử dụng SQLCipher mã hóa toàn bộ cơ sở dữ liệu ở tầng đĩa (AES-256).
+ * Sử dụng SQLCipher (net.zetetic:sqlcipher-android — thư viện native căn chỉnh trang 16 KB)
+ * mã hóa toàn bộ cơ sở dữ liệu ở tầng đĩa (AES-256). Định dạng tệp giữ nguyên SQLCipher 4 nên kho
+ * tạo bởi bản cũ (android-database-sqlcipher) vẫn mở được bằng cùng khóa.
+ *
+ * Không dùng SQLiteOpenHelper: khóa kho chỉ được biết SAU bước chuyển đổi khóa cũ (và đổi sau khi
+ * xóa khẩn cấp), nên mỗi thao tác tự mở kho bằng khóa hiện hành rồi đóng lại.
  * 
  * NGUYÊN TẮC AN TOÀN & PANIC PIN:
  * - Khóa mở kho là khóa ngẫu nhiên RIÊNG của thiết bị, bọc trong Android Keystore (xem [VaultKey]).
@@ -18,19 +22,13 @@ import java.security.SecureRandom
  * - Hỗ trợ hàm emergencyWipe(): Tiêu hủy toàn bộ dữ liệu bằng ghi đè ngẫu nhiên
  *   (Zeroize / Forensic Shredding) khi người dùng kích hoạt mã khẩn cấp (Panic PIN).
  */
-class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
-    context,
-    DATABASE_NAME,
-    null,
-    DATABASE_VERSION
-) {
+class SecureVaultDatabase(context: Context) {
 
     private val appContext: Context = context.applicationContext
     private val dbFile: File = context.getDatabasePath(DATABASE_NAME)
 
     init {
-        // Nạp native libraries của SQLCipher
-        SQLiteDatabase.loadLibs(context)
+        loadNativeLibrary()
     }
 
     companion object {
@@ -50,6 +48,16 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
         const val COL_HAS_UNREAD = "has_unread"
 
         @Volatile private var migrated = false
+        @Volatile private var libraryLoaded = false
+
+        @Synchronized
+        private fun loadNativeLibrary() {
+            if (libraryLoaded) return
+            System.loadLibrary("sqlcipher")
+            libraryLoaded = true
+        }
+
+        private fun key(passphrase: String): ByteArray = passphrase.toByteArray(Charsets.UTF_8)
     }
 
     /**
@@ -62,13 +70,13 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
         if (!VaultKey.exists(appContext) && dbFile.exists()) {
             try {
                 val legacy = SQLiteDatabase.openDatabase(
-                    dbFile.path, VaultKey.LEGACY_PASSPHRASE, null, SQLiteDatabase.OPEN_READWRITE
+                    dbFile.path, key(VaultKey.LEGACY_PASSPHRASE), null, SQLiteDatabase.OPEN_READWRITE, null, null
                 )
                 try {
                     legacy.execSQL("UPDATE $TABLE_CASES SET $COL_SIGNATURE = '', $COL_PUB_KEY = ''")
                 } catch (_: Exception) {
                 }
-                legacy.changePassword(VaultKey.passphrase(appContext))
+                legacy.changePassword(key(VaultKey.passphrase(appContext)))
                 legacy.close()
             } catch (_: Exception) {
                 // Không mở được bằng khóa cũ (file hỏng): không thể khôi phục -> ghi đè rồi tạo kho mới.
@@ -83,17 +91,35 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
         migrated = true
     }
 
-    private fun writable(): SQLiteDatabase {
+    /** Mở (hoặc tạo) kho bằng khóa hiện hành, bảo đảm có bảng và đúng phiên bản lược đồ. */
+    @Synchronized
+    private fun open(): SQLiteDatabase {
         migrateIfNeeded()
-        return getWritableDatabase(VaultKey.passphrase(appContext))
+        dbFile.parentFile?.mkdirs()
+        val db = SQLiteDatabase.openDatabase(
+            dbFile.path,
+            key(VaultKey.passphrase(appContext)),
+            null,
+            SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY,
+            null,
+            null
+        )
+        val version = db.version
+        if (version == 0) {
+            onCreate(db)
+            db.version = DATABASE_VERSION
+        } else if (version < DATABASE_VERSION) {
+            onUpgrade(db, version, DATABASE_VERSION)
+            db.version = DATABASE_VERSION
+        }
+        return db
     }
 
-    private fun readable(): SQLiteDatabase {
-        migrateIfNeeded()
-        return getReadableDatabase(VaultKey.passphrase(appContext))
-    }
+    private fun writable(): SQLiteDatabase = open()
 
-    override fun onCreate(db: SQLiteDatabase) {
+    private fun readable(): SQLiteDatabase = open()
+
+    private fun onCreate(db: SQLiteDatabase) {
         val createSql = """
             CREATE TABLE IF NOT EXISTS $TABLE_CASES (
                 $COL_TOKEN TEXT PRIMARY KEY,
@@ -111,7 +137,7 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
         db.execSQL(createSql)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+    private fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         ensureColumns(db)
     }
 
@@ -290,7 +316,6 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
         VaultKey.destroy(appContext)
         migrated = false
         try {
-            close()
             if (dbFile.exists()) {
                 val length = dbFile.length()
                 val randomBytes = ByteArray(length.toInt())
@@ -301,6 +326,10 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
         } catch (_: Exception) {
             // Đảm bảo không bị crash khi khẩn cấp
             dbFile.delete()
+        }
+        // Tệp phụ của SQLite (nếu có) cũng xóa theo
+        for (suffix in listOf("-journal", "-wal", "-shm")) {
+            File(dbFile.path + suffix).delete()
         }
     }
 }

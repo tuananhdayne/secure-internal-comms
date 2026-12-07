@@ -1,6 +1,7 @@
 package com.atbm.app
 
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,7 +22,9 @@ import com.atbm.app.ui.theme.BgDark
  * NGUYÊN TẮC BẢO MẬT & HARDENING:
  * 1. Bật FLAG_SECURE ở cấp Window: Ngăn chặn Android chụp ảnh màn hình, quay video màn hình
  *    hoặc lưu thumbnail trong Task Switcher gần đây.
- * 2. Quản lý trạng thái chuyển đổi màn hình type-safe trong Jetpack Compose.
+ * 2. Tắt Autofill cho toàn bộ cửa sổ: dịch vụ tự điền / quản lý mật khẩu của hệ thống (vd. ColorOS
+ *    "Lưu mật khẩu này?") không được đọc nội dung các ô nhập — gồm cả nội dung tố giác.
+ * 3. Quản lý trạng thái chuyển đổi màn hình type-safe trong Jetpack Compose.
  */
 class MainActivity : ComponentActivity() {
 
@@ -33,6 +36,9 @@ class MainActivity : ComponentActivity() {
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE
         )
+
+        // KHÔNG CHO DỊCH VỤ TỰ ĐIỀN ĐỌC Ô NHẬP (tài khoản, nội dung tố giác, tin nhắn)
+        window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
 
         // Dọn bản sao bằng chứng còn sót trong cache (các bản cài cũ không xóa sau khi gửi)
         cacheDir.listFiles { f -> f.name.startsWith("ev_") || f.name.startsWith("evidence") }

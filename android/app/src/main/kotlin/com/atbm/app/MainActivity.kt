@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import com.atbm.app.ui.screens.LoginScreen
 import com.atbm.app.ui.screens.NewsfeedScreen
@@ -70,12 +72,38 @@ sealed class Screen {
     object Vault : Screen()
 }
 
+/**
+ * Lưu màn hình hiện tại vào trạng thái phục hồi của Activity. Khi người dùng mở trình chọn ảnh/tệp,
+ * app chuyển xuống nền và hệ thống có thể đóng tiến trình để lấy RAM (hay gặp trên ColorOS/MIUI);
+ * lúc quay lại, Android dựng lại Activity — nếu chỉ dùng `remember` app sẽ về màn đăng nhập và
+ * mất tố giác đang soạn. Trạng thái này chỉ nằm trong bộ nhớ của hệ thống, không ghi ra tệp,
+ * và bị xóa khi người dùng đóng hẳn app (vuốt khỏi danh sách gần đây) hoặc đăng xuất.
+ */
+private val ScreenSaver = Saver<Screen, List<String>>(
+    save = { s ->
+        when (s) {
+            is Screen.Login -> listOf("login")
+            is Screen.Newsfeed -> listOf("newsfeed", s.token, s.role, s.employeeCode)
+            is Screen.Whistleblower -> listOf("whistleblower", s.token)
+            is Screen.Vault -> listOf("vault")
+        }
+    },
+    restore = { v ->
+        when (v.firstOrNull()) {
+            "newsfeed" -> Screen.Newsfeed(v[1], v[2], v[3])
+            "whistleblower" -> Screen.Whistleblower(v[1])
+            "vault" -> Screen.Vault
+            else -> Screen.Login
+        }
+    }
+)
+
 @Composable
 fun AppNavigationRoot() {
-    var currentScreen by remember { mutableStateOf<Screen>(Screen.Login) }
-    var userToken by remember { mutableStateOf("") }
-    var userRole by remember { mutableStateOf("") }
-    var userEmpCode by remember { mutableStateOf("") }
+    var currentScreen by rememberSaveable(stateSaver = ScreenSaver) { mutableStateOf<Screen>(Screen.Login) }
+    var userToken by rememberSaveable { mutableStateOf("") }
+    var userRole by rememberSaveable { mutableStateOf("") }
+    var userEmpCode by rememberSaveable { mutableStateOf("") }
 
     when (val s = currentScreen) {
         is Screen.Login -> {
@@ -105,6 +133,8 @@ fun AppNavigationRoot() {
                 },
                 onLogout = {
                     userToken = ""
+                    userRole = ""
+                    userEmpCode = ""
                     currentScreen = Screen.Login
                 }
             )

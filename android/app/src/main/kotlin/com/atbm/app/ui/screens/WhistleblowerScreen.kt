@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -63,6 +65,16 @@ private fun formatFileSize(bytes: Long): String {
     return "$formatted ${units[digitGroups]}"
 }
 
+/** Lưu danh sách tệp đã chọn (chỉ địa chỉ tệp và thông tin hiển thị, không lưu nội dung tệp). */
+private val EvidenceListSaver = listSaver<List<SelectedEvidenceFile>, String>(
+    save = { list -> list.flatMap { listOf(it.uri.toString(), it.name, it.size.toString(), it.mimeType, it.typeLabel) } },
+    restore = { flat ->
+        flat.chunked(5).map { (uri, name, size, mime, label) ->
+            SelectedEvidenceFile(Uri.parse(uri), name, size.toLongOrNull() ?: 0L, mime, label)
+        }
+    }
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WhistleblowerScreen(
@@ -73,12 +85,15 @@ fun WhistleblowerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var currentStep by remember { mutableStateOf(1) }
-    var category by remember { mutableStateOf("Tham nhũng tài chính") }
-    var customCategory by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var attachedFiles by remember { mutableStateOf<List<SelectedEvidenceFile>>(emptyList()) }
+    // rememberSaveable: giữ bản đang soạn khi hệ thống dựng lại màn hình (vd. đóng app lúc đang chọn ảnh)
+    var currentStep by rememberSaveable { mutableStateOf(1) }
+    var category by rememberSaveable { mutableStateOf("Tham nhũng tài chính") }
+    var customCategory by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var attachedFiles by rememberSaveable(stateSaver = EvidenceListSaver) {
+        mutableStateOf<List<SelectedEvidenceFile>>(emptyList())
+    }
 
     val effectiveCategory = if (category == "Khác") {
         if (customCategory.isNotBlank()) "Khác: ${customCategory.trim()}".take(45) else "Khác"

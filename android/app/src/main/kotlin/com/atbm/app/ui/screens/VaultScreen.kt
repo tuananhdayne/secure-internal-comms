@@ -127,7 +127,7 @@ fun VaultScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     Text("Bạn chưa gửi tố giác nào", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Text(
-                        text = "Các tố giác bạn gửi từ máy này sẽ hiển thị tại đây để theo dõi tiến độ.",
+                        text = "Các tố giác bạn gửi bằng tài khoản này trên máy này sẽ hiển thị tại đây để theo dõi tiến độ.",
                         fontSize = 12.sp,
                         color = TextSecondary,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,

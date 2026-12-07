@@ -167,7 +167,8 @@ tẩy sạch"*.
 
 #### Bước 5 — Người tố giác nhận phản hồi, trao đổi hai chiều (app)
 1. Trên app, ở **Tố giác của tôi** bấm **Làm mới** → hồ sơ chuyển *Đang xử lý*.
-   (Có thể đăng xuất trước và vào bằng **Theo dõi tố giác đã gửi** ngay màn đăng nhập — không cần tài khoản.)
+   > Điểm nhấn: đăng xuất, đăng nhập `NV002` → *Tố giác của tôi* trống — mỗi tài khoản chỉ thấy tố giác của mình,
+   > kể cả trên máy dùng chung; máy chủ vẫn không biết hồ sơ nào của ai. Đăng nhập lại `NV001` để tiếp tục.
 2. Bấm vào hồ sơ: thấy tin của **Ban Thanh tra**; nhập trả lời ở ô *"Nhập thông tin bổ sung…"* → **Gửi**.
 3. Tin vừa gửi hiện *"(Tin nhắn bạn đã gửi — chỉ Ban Thanh tra đọc được)"* — vì tin được mã hóa cho Ban Thanh tra.
 4. Quay lại web `TT001`, tải lại hồ sơ: thấy tin của **"Người gửi (ẩn danh)"**.
@@ -180,8 +181,8 @@ tẩy sạch"*.
 #### Bước 7 — Xóa khẩn cấp (app)
 1. Trong **Tố giác của tôi**: biểu tượng **chìa khóa** để đổi mã khẩn cấp (mặc định `999999`); biểu tượng **thùng rác
    đỏ** để xóa.
-2. Bấm thùng rác → nhập `999999` → **Xóa dữ liệu** → app về màn đăng nhập; mở lại *Theo dõi tố giác đã gửi*:
-   *"Bạn chưa gửi tố giác nào"*.
+2. Bấm thùng rác → nhập `999999` → **Xóa dữ liệu** → app về màn đăng nhập; đăng nhập lại `NV001`, mở
+   *Tố giác của tôi*: *"Bạn chưa gửi tố giác nào"*. Kho của tài khoản khác trên máy không bị ảnh hưởng.
    > Lưu ý: hồ sơ trên máy chủ **vẫn còn** để Ban Thanh tra xử lý; chỉ dấu vết trên điện thoại bị xóa.
 
 ### 4. Sự cố thường gặp khi demo

@@ -7,32 +7,32 @@ import java.io.File
 import java.security.SecureRandom
 
 /**
- * Kho Lưu Trữ Bí Mật Cục Bộ Mã Hóa (Secure Vault) trên Android.
+ * Kho Lưu Trữ Bí Mật Cục Bộ Mã Hóa (Secure Vault) trên Android — MỖI TÀI KHOẢN MỘT KHO.
  * Sử dụng SQLCipher (net.zetetic:sqlcipher-android — thư viện native căn chỉnh trang 16 KB)
- * mã hóa toàn bộ cơ sở dữ liệu ở tầng đĩa (AES-256). Định dạng tệp giữ nguyên SQLCipher 4 nên kho
- * tạo bởi bản cũ (android-database-sqlcipher) vẫn mở được bằng cùng khóa.
+ * mã hóa toàn bộ cơ sở dữ liệu ở tầng đĩa (AES-256).
  *
- * Không dùng SQLiteOpenHelper: khóa kho chỉ được biết SAU bước chuyển đổi khóa cũ (và đổi sau khi
- * xóa khẩn cấp), nên mỗi thao tác tự mở kho bằng khóa hiện hành rồi đóng lại.
- * 
- * NGUYÊN TẮC AN TOÀN & PANIC PIN:
- * - Khóa mở kho là khóa ngẫu nhiên RIÊNG của thiết bị, bọc trong Android Keystore (xem [VaultKey]).
+ * NGUYÊN TẮC AN TOÀN:
+ * - Kho gắn với tài khoản đang đăng nhập ([VaultOwner]): trên máy dùng chung, nhân viên A không thấy
+ *   tố giác của nhân viên B. Tên tệp kho là mã định danh HMAC (không chứa mã nhân viên).
+ * - Khóa mở kho là khóa ngẫu nhiên riêng của từng kho, bọc trong Android Keystore (xem [VaultKey]).
  * - Chỉ lưu tối thiểu để theo dõi hồ sơ: mã hồ sơ, khóa riêng hồ sơ, tiêu đề/chuyên mục, trạng thái,
  *   số tin nhắn. KHÔNG lưu chữ ký mù và khóa công khai (cột còn giữ để tương thích, luôn rỗng).
- * - Hỗ trợ hàm emergencyWipe(): Tiêu hủy toàn bộ dữ liệu bằng ghi đè ngẫu nhiên
- *   (Zeroize / Forensic Shredding) khi người dùng kích hoạt mã khẩn cấp (Panic PIN).
+ * - emergencyWipe(): hủy khóa rồi ghi đè ngẫu nhiên và xóa tệp kho của tài khoản đang đăng nhập.
+ *
+ * Không dùng SQLiteOpenHelper: mỗi thao tác tự mở kho bằng khóa hiện hành rồi đóng lại.
  */
-class SecureVaultDatabase(context: Context) {
+class SecureVaultDatabase(context: Context, private val ownerId: String = VaultOwner.require()) {
 
     private val appContext: Context = context.applicationContext
-    private val dbFile: File = context.getDatabasePath(DATABASE_NAME)
+    private val dbFile: File = context.getDatabasePath("vault_$ownerId.db")
 
     init {
         loadNativeLibrary()
+        removeSharedLegacyVault(appContext)
     }
 
     companion object {
-        private const val DATABASE_NAME = "secure_vault.db"
+        private const val LEGACY_SHARED_DB = "secure_vault.db"
         private const val DATABASE_VERSION = 1
 
         const val TABLE_CASES = "vault_cases"
@@ -47,8 +47,8 @@ class SecureVaultDatabase(context: Context) {
         const val COL_LAST_MESSAGE_COUNT = "last_message_count"
         const val COL_HAS_UNREAD = "has_unread"
 
-        @Volatile private var migrated = false
         @Volatile private var libraryLoaded = false
+        @Volatile private var legacyChecked = false
 
         @Synchronized
         private fun loadNativeLibrary() {
@@ -58,47 +58,43 @@ class SecureVaultDatabase(context: Context) {
         }
 
         private fun key(passphrase: String): ByteArray = passphrase.toByteArray(Charsets.UTF_8)
-    }
 
-    /**
-     * Chuyển kho của bản cài cũ (khóa cố định dùng chung) sang khóa riêng của thiết bị, đồng thời
-     * xóa các dữ liệu không cần giữ (chữ ký mù, khóa công khai). Chạy một lần mỗi tiến trình.
-     */
-    @Synchronized
-    private fun migrateIfNeeded() {
-        if (migrated) return
-        if (!VaultKey.exists(appContext) && dbFile.exists()) {
-            try {
-                val legacy = SQLiteDatabase.openDatabase(
-                    dbFile.path, key(VaultKey.LEGACY_PASSPHRASE), null, SQLiteDatabase.OPEN_READWRITE, null, null
-                )
-                try {
-                    legacy.execSQL("UPDATE $TABLE_CASES SET $COL_SIGNATURE = '', $COL_PUB_KEY = ''")
-                } catch (_: Exception) {
-                }
-                legacy.changePassword(key(VaultKey.passphrase(appContext)))
-                legacy.close()
-            } catch (_: Exception) {
-                // Không mở được bằng khóa cũ (file hỏng): không thể khôi phục -> ghi đè rồi tạo kho mới.
-                try {
-                    dbFile.writeBytes(ByteArray(dbFile.length().toInt()).also { SecureRandom().nextBytes(it) })
-                } catch (_: Exception) {
-                }
-                dbFile.delete()
-                VaultKey.destroy(appContext)
-            }
+        /**
+         * Bản cũ dùng MỘT kho chung cho cả máy (không biết tố giác nào của tài khoản nào). Không thể gán
+         * đúng chủ, nên không chuyển sang kho tài khoản nào (tránh lộ tố giác cho người khác trên máy dùng
+         * chung): ghi đè ngẫu nhiên rồi xóa. Chạy một lần mỗi tiến trình.
+         */
+        @Synchronized
+        private fun removeSharedLegacyVault(context: Context) {
+            if (legacyChecked) return
+            legacyChecked = true
+            val legacy = context.getDatabasePath(LEGACY_SHARED_DB)
+            shred(legacy)
+            // Khóa của kho chung cũ (định dạng một khóa cho cả máy)
+            context.getSharedPreferences("atbm_vault_key", Context.MODE_PRIVATE).edit()
+                .remove("wrapped").remove("iv").commit()
         }
-        migrated = true
+
+        /** Ghi đè ngẫu nhiên rồi xóa một tệp kho cùng các tệp phụ của SQLite. */
+        private fun shred(file: File) {
+            try {
+                if (file.exists()) {
+                    file.writeBytes(ByteArray(file.length().toInt()).also { SecureRandom().nextBytes(it) })
+                }
+            } catch (_: Exception) {
+            }
+            file.delete()
+            for (suffix in listOf("-journal", "-wal", "-shm")) File(file.path + suffix).delete()
+        }
     }
 
     /** Mở (hoặc tạo) kho bằng khóa hiện hành, bảo đảm có bảng và đúng phiên bản lược đồ. */
     @Synchronized
     private fun open(): SQLiteDatabase {
-        migrateIfNeeded()
         dbFile.parentFile?.mkdirs()
         val db = SQLiteDatabase.openDatabase(
             dbFile.path,
-            key(VaultKey.passphrase(appContext)),
+            key(VaultKey.passphrase(appContext, ownerId)),
             null,
             SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY,
             null,
@@ -306,30 +302,12 @@ class SecureVaultDatabase(context: Context) {
     }
 
     /**
-     * CƠ CHẾ PANIC PIN (DURESS / EMERGENCY WIPE):
-     * Khi người dùng nhập mã khẩn cấp (Panic PIN), hệ thống thực hiện:
-     * 1. Ghi đè file DB bằng bytes ngẫu nhiên (Forensic Shredding).
-     * 2. Xóa hoàn toàn file vật lý khỏi bộ nhớ thiết bị.
+     * CƠ CHẾ PANIC PIN (DURESS / EMERGENCY WIPE) — chỉ kho của tài khoản đang đăng nhập:
+     * 1. Hủy khóa kho trước: kể cả khi ghi đè file thất bại, dữ liệu cũng không thể giải mã nữa.
+     * 2. Ghi đè file kho bằng bytes ngẫu nhiên (Forensic Shredding) rồi xóa khỏi bộ nhớ thiết bị.
      */
     fun emergencyWipe() {
-        // Hủy khóa trước: kể cả khi ghi đè file thất bại, dữ liệu cũng không thể giải mã nữa.
-        VaultKey.destroy(appContext)
-        migrated = false
-        try {
-            if (dbFile.exists()) {
-                val length = dbFile.length()
-                val randomBytes = ByteArray(length.toInt())
-                SecureRandom().nextBytes(randomBytes)
-                dbFile.writeBytes(randomBytes)
-                dbFile.delete()
-            }
-        } catch (_: Exception) {
-            // Đảm bảo không bị crash khi khẩn cấp
-            dbFile.delete()
-        }
-        // Tệp phụ của SQLite (nếu có) cũng xóa theo
-        for (suffix in listOf("-journal", "-wal", "-shm")) {
-            File(dbFile.path + suffix).delete()
-        }
+        VaultKey.destroy(appContext, ownerId)
+        shred(dbFile)
     }
 }

@@ -1,125 +1,198 @@
-# Kịch Bản Demo & Hướng Dẫn Bảo Vệ Đồ Án (Demo & Defense Guide)
+# Hướng Dẫn Chạy & Kịch Bản Demo Bảo Vệ Đồ Án
 
-Tài liệu này được biên soạn dành cho buổi báo cáo và bảo vệ đồ án **"Secure Internal Communications & Whistleblower Engine"** trước **Hội đồng Giám khảo Học viện Kỹ thuật Mật mã (KMA)**. 
+Tài liệu dành cho buổi báo cáo, bảo vệ đồ án **"Secure Internal Communications & Whistleblower Engine"**:
 
-Tài liệu cung cấp:
-1. **Kịch bản Demo trực tiếp trên màn hình chiếu**: Chạy các bài kiểm thử tự động và giao diện trực quan.
-2. **Kịch bản thuyết minh chi tiết cho từng bài test bảo mật**.
-3. **Bộ câu hỏi phản biện chuyên sâu (12 câu hỏi)** từ các chuyên gia mật mã học cùng câu trả lời chuẩn xác.
+1. **Phần 0 — Chuẩn bị & chạy hệ thống** (làm trước buổi bảo vệ).
+2. **Phần 1 — Kịch bản demo 15 phút**: bộ kiểm thử bảo mật trên Terminal + demo app Android và web.
+3. **Phần 2 — 12 câu hỏi phản biện** và gợi ý trả lời.
 
----
-
-## PHẦN 1: KỊCH BẢN DEMO BẢO VỆ TRỰC TIẾP (15 PHÚT)
-
-### 1. Phân bổ thời gian gợi ý cho buổi bảo vệ
-- **00:00 - 03:00 (3 phút):** Giới thiệu bài toán thực tế, mô hình đe dọa (Threat Model) và kiến trúc 2 Cụm tách biệt (Identified vs. Anonymous).
-- **03:00 - 07:00 (4 phút):** Chạy bộ kiểm thử tự động 5 kịch bản mật mã cốt lõi (`run_security_tests.py`), giải thích kết quả ngay trên Terminal.
-- **07:00 - 12:00 (5 phút):** Demo trực quan trên thiết bị:
-  - Ứng dụng Android (Chống chụp màn hình, Watermark động cá nhân hóa, Wizard nộp hồ sơ mật mã 3 bước, Kích hoạt Panic PIN hủy dữ liệu khẩn cấp).
-  - Web Admin / Thanh tra: Quản trị viên không thấy dữ liệu tố giác; Thanh tra tiếp nhận và giải mã ECIES bằng chứng.
-- **12:00 - 15:00 (3 phút):** Tóm tắt đóng góp học thuật, kết luận và chuyển sang phần Hỏi - Đáp với Hội đồng.
+> Mọi lệnh chạy từ thư mục gốc của dự án. Kịch bản dưới đây đã chạy thử thực tế trên điện thoại
+> OnePlus (Android 17), tablet Samsung Galaxy Tab S9 (Android 16) và máy ảo Pixel 8.
 
 ---
 
-### 2. Kịch bản chạy Bộ Kiểm Thử Bảo Mật Mật Mã Cốt Lõi (Terminal Demo)
+## PHẦN 0: CHUẨN BỊ & CHẠY HỆ THỐNG
 
-#### Lệnh thực thi:
-Mở Terminal tại thư mục gốc của đồ án và thực thi:
+### 0.1. Cài đặt lần đầu (một lần trên máy laptop)
+
 ```bash
-# 1. Chạy Suite 5 Kịch bản Bảo mật Cốt Lõi KMA
-PYTHONPATH=backend ./backend/.venv/bin/python backend/run_security_tests.py
-
-# 2. Chạy Benchmark Hiệu năng Mật mã Học (Thời gian thực SLA < 20ms)
-PYTHONPATH=backend ./backend/.venv/bin/python backend/tests/benchmark_crypto.py
+./dev.sh setup        # tạo môi trường Python, cài thư viện, nạp dữ liệu mẫu
+./dev.sh certs        # sinh chứng chỉ HTTPS nội bộ (nếu chưa có backend/certs/)
+./dev.sh apk          # build app bản thử nghiệm -> dist/cong-noi-bo.apk
 ```
 
-#### Các bước thuyết minh theo từng kịch bản in ra màn hình:
+### 0.2. Tài khoản mẫu
 
-#### 🟢 Kịch bản 1: RSA Blind Signature Verification (David Chaum 1983)
-- **Màn hình hiển thị:** `[PASS] Client làm mù msg -> Server ký m' -> Client unblind được s hợp lệ: s^e mod N == H`
-- **Lời thuyết minh trước Hội đồng:**
-  > *"Kính thưa Hội đồng, đây là cơ chế cốt lõi để xác thực tư cách người gửi đơn mà không lộ danh tính. Client tạo yếu tố ngẫu nhiên làm mù $r \in \mathbb{Z}_N^*$, tính $m' = H \cdot r^e \pmod N$. Server Compliance ký lên $m'$ bằng Private Key RSA-2048 ($d$) mà hoàn toàn không thể biết $H$ bên trong là gì. Sau đó, Client thực hiện bóc mù $s = s' \cdot r^{-1} \pmod N$. Server tiếp nhận đơn chỉ cần kiểm tra $s^e \equiv H \pmod N$ bằng Public Key của Thanh tra. Đơn được chấp nhận là đơn hợp lệ của một nhân viên nội bộ hợp pháp mà không ai, kể cả Compliance Officer hay Admin máy chủ, biết nhân viên đó là ai."*
+| Mã đăng nhập | Mật khẩu | Vai trò | Dùng ở đâu |
+|---|---|---|---|
+| `NV001`, `NV002` | `employee123` | Nhân viên | App: bảng tin, bình luận, gửi tố giác (tối đa 5 lần/tuần mỗi người) |
+| `TT001` | `officer123` | Ban Thanh tra | Web `/admin`: đọc tố giác, đổi trạng thái, trao đổi với người gửi |
+| `GD001` | `director123` | Ban Giám đốc | Web: thống kê tố giác (không xem nội dung), nhật ký thao tác |
+| `AD001` | `admin123` | Quản trị viên | Web: tổng quan, nhân sự, bảng tin. Không xem được tố giác |
 
-#### 🟢 Kịch bản 2: Unlinkability & Database Anonymity Verification
-- **Màn hình hiển thị:** `[PASS] Token ẩn danh & HASH hoàn toàn độc lập, không tồn tại trong DB nhân viên`
-- **Lời thuyết minh:**
-  > *"Để chứng minh tính Bất khả liên kết (Unlinkability) theo tiêu chuẩn bảo mật của David Chaum, bài test kiểm tra bảng `blind_sign_quotas` và bảng `whistle_cases`. Bảng quota chỉ ghi nhận một nhân viên đã sử dụng bao nhiêu lượt ký trong tuần, không lưu thời gian cụ thể (timestamp), không lưu hash và không lưu token. Ngược lại, bảng `whistle_cases` lưu đơn nộp lên chỉ có `case_token`, `blind_signature` và `created_bucket` (làm tròn theo khung giờ). Thậm chí kẻ tấn công có toàn quyền root truy cập database cũng không có bất kỳ khóa ngoại hoặc mối tương quan toán học nào để liên kết đơn tố cáo với nhân viên."*
+> Đây là mật khẩu mẫu chỉ để thử. Khi triển khai thật phải đổi (xem `docs/deploy.md`, `./dev.sh preflight`).
 
-#### 🟢 Kịch bản 3: ECIES P-256 Asymmetric Encryption & Forward Secrecy
-- **Màn hình hiển thị:** `[PASS] ECIES P-256 mã hóa thành công; Kẻ xấu không có Private Key giải mã thất bại`
-- **Lời thuyết minh:**
-  > *"Nội dung đơn và khóa giải mã file được đóng gói bằng hệ mật mã lai ECIES P-256 + HKDF-SHA256 + AES-256-GCM. Client sinh một cặp khóa ngắn hạn (ephemeral key pair) để thực hiện trao đổi khóa Diffie-Hellman với Public Key của Ban Thanh tra. Chỉ duy nhất Ban Thanh tra sở hữu Private Key ECC P-256 mới có thể giải mã. Ngay cả khi Quản trị viên máy chủ trích xuất toàn bộ DB hay can thiệp vào đường truyền, nội dung tố giác vẫn hoàn toàn được giữ bí mật tuyệt đối."*
+### 0.3. Chạy máy chủ
 
-#### 🟢 Kịch bản 4: File Evidence Tamper Resistance (Integrity Test)
-- **Màn hình hiển thị:** `[PASS] Chữ ký mù phụ thuộc vào HASH của File Bằng chứng. Tráo file -> Ký mù BÁO LỖI`
-- **Lời thuyết minh:**
-  > *"Một điểm cải tiến quan trọng của đề tài là khắc phục lỗ hổng toàn vẹn tệp đính kèm. Giá trị băm $H$ xin chữ ký mù được tính bằng:
-  > $$H = \text{SHA256}(\text{Category} \parallel \text{Title} \parallel \text{Description} \parallel \text{Case\_Token} \parallel pk_{case} \parallel \text{SHA256}(F_1) \parallel \dots)$$
-  > Nếu kẻ tấn công (hoặc Admin can thiệp vào thư mục lưu trữ) cố tình đánh tráo file hình ảnh/ghi âm bằng chứng bằng một file giả mạo, mã băm SHA-256 sẽ thay đổi khiến chữ ký mù $s$ lập tức mất hiệu lực ($s^e \not\equiv H' \pmod N$)."*
+```bash
+./dev.sh run-https    # máy chủ HTTPS tại cổng 8443 — để terminal này mở suốt buổi demo
+```
 
-#### 🟢 Kịch bản 5: Metadata Sanitization & IP Stripping (Privacy Test)
-- **Màn hình hiển thị:** `[PASS] EXIF GPS được gọt sạch trước khi gửi; IP và User-Agent bị Middleware triệt tiêu`
-- **Lời thuyết minh:**
-  > *"Quyền riêng tư được bảo vệ ở cả tầng ứng dụng và tầng mạng. Tại Mobile Client, module `MetadataSanitizer` bóc tách toàn bộ tag EXIF nhạy cảm (GPS, Model thiết bị) trước khi mã hóa file. Tại Backend, Middleware `Zero-Knowledge Header Sanitizer` tự động xóa bỏ IP nguồn, X-Forwarded-For và User-Agent đối với toàn bộ các route ẩn danh (`/api/v1/anonymous/*`)."*
+Sẵn sàng khi thấy dòng `Uvicorn running on https://0.0.0.0:8443`. Tắt bằng **Ctrl+C**.
+
+Web quản trị / Thanh tra: mở **`https://127.0.0.1:8443/admin`** trên laptop. Trình duyệt cảnh báo chứng chỉ
+(chứng chỉ nội bộ) → chọn *Nâng cao → Tiếp tục*. Muốn hết cảnh báo: import `backend/certs/ca.crt` vào trình duyệt.
+
+### 0.4. Kết nối app với máy chủ — chọn 1 trong 3 cách
+
+| Thiết bị | Việc cần làm | Địa chỉ nhập trong app (*Cài đặt kết nối*) |
+|---|---|---|
+| **Điện thoại / tablet cắm cáp** (khuyên dùng khi demo) | `adb install -r dist/cong-noi-bo.apk` rồi `adb reverse tcp:8443 tcp:8443` (chạy lại mỗi lần cắm lại cáp) | `127.0.0.1` |
+| **Máy ảo Pixel 8** | Bật máy ảo (Android Studio → Device Manager, hoặc `~/Android/Sdk/emulator/emulator -avd Pixel_8`), `adb -e install -r dist/cong-noi-bo.apk` | `10.0.2.2` (mặc định sẵn) |
+| **Cùng Wi‑Fi, không cáp** | Thay `run-https` bằng `./dev.sh lan` | IP mà lệnh in ra |
+
+Trong app: màn đăng nhập → **Cài đặt kết nối** → nhập địa chỉ → **Kiểm tra** → thấy *"Đã kết nối máy chủ ✓"*.
+
+**Laptop không thấy thiết bị (`adb devices` trống)?** Bật *Gỡ lỗi USB* (Cài đặt → Thông tin máy → bấm 7 lần
+"Số bản dựng" → Tùy chọn nhà phát triển), chọn chế độ USB **Truyền tệp**, bấm **Cho phép** khi máy hỏi; vẫn không
+được thì **đổi cáp** (nhiều cáp chỉ sạc, không truyền dữ liệu).
+
+### 0.5. Hai bản app: thử nghiệm và phát hành
+
+| | Bản thử nghiệm (`./dev.sh apk`) | Bản phát hành để demo (`./dev.sh apk-demo`) |
+|---|---|---|
+| Tệp | `dist/cong-noi-bo.apk` | `dist/cong-noi-bo-demo-release.apk` |
+| Chụp màn hình | **Được** (để chụp ảnh làm báo cáo, slide) | **Bị chặn** (màn hình đen) — dùng khi trình diễn chống chụp màn hình |
+| Địa chỉ máy chủ | Sửa được trong *Cài đặt kết nối* | Cố định lúc build, ô *Cài đặt kết nối* bị ẩn |
+
+```bash
+./dev.sh apk-demo 127.0.0.1     # điện thoại/tablet cắm cáp (kèm adb reverse tcp:8443 tcp:8443)
+./dev.sh apk-demo 10.0.2.2      # máy ảo
+adb install -r dist/cong-noi-bo-demo-release.apk
+```
+
+Hai bản cài đè lên nhau được, giữ nguyên dữ liệu. Bản `apk-demo` ký bằng khóa debug của laptop — **chỉ để demo**;
+bản giao cho đối tác phải ký bằng keystore riêng (`docs/deploy.md`).
+
+### 0.6. Danh sách kiểm tra trước giờ bảo vệ
+
+- [ ] `./dev.sh run-https` đang chạy, `https://127.0.0.1:8443/admin` mở được.
+- [ ] Thiết bị hiện trong `adb devices`; đã chạy `adb reverse tcp:8443 tcp:8443` (nếu cắm cáp).
+- [ ] App: *Kiểm tra* kết nối báo ✓; đăng nhập `NV001` được.
+- [ ] Chuẩn bị sẵn trên thiết bị 1 ảnh (tốt nhất có GPS) để đính kèm.
+- [ ] Mở sẵn 2 tab trình duyệt: một tab đăng nhập `TT001`, một tab cho `AD001`.
+- [ ] `./dev.sh test-security` chạy thử một lần → 5/5 PASS.
+- [ ] Nếu định trình diễn chống chụp màn hình: đã cài bản `apk-demo`.
 
 ---
 
-### 3. Kịch bản Demo Ứng Dụng Di Động Android & Web Dashboard
+## PHẦN 1: KỊCH BẢN DEMO 15 PHÚT
 
-#### Bước 1: Đăng nhập nhân viên & Xem Bảng tin có Watermark bảo mật
-1. Mở ứng dụng Android trên điện thoại hoặc Android Emulator.
-2. Nhập thông tin đăng nhập:
-   - Tên đăng nhập: `nv001`
-   - Mật khẩu: `Password123!`
-3. Đăng nhập thành công, chuyển sang màn hình **Bảng tin Nội bộ**:
-   - Chỉ vào màn hình hiển thị: Các bài viết nội bộ được hiển thị dưới dạng thẻ tin.
-   - **Điểm nhấn bảo mật:** Chỉ rõ lớp **Watermark chéo góc in chìm** hiển thị `nv001 • Nguyễn Văn A • 2026-11-02 08:30`.
-   - Giải thích: Nếu nhân viên cố tình chụp lén màn hình bằng điện thoại khác, watermark chìm sẽ định danh chính xác nguồn phát tán tài liệu mật.
-   - Thử bấm nút Chụp ảnh màn hình trên máy Android: Màn hình hệ thống thông báo *"Không thể chụp ảnh màn hình do chính sách bảo mật"* (Nhờ cờ `FLAG_SECURE` trong `MainActivity.kt`).
+### 1. Phân bổ thời gian gợi ý
+- **00:00–03:00:** Bài toán, mô hình đe dọa, kiến trúc 2 cụm tách biệt (cụm định danh / cụm ẩn danh).
+- **03:00–06:00:** Chạy bộ kiểm thử 5 kịch bản bảo mật trên Terminal, thuyết minh kết quả.
+- **06:00–12:00:** Demo app Android + web (mục 3 bên dưới).
+- **12:00–15:00:** Tổng kết, chuyển sang hỏi đáp.
 
-#### Bước 2: Nộp đơn tố giác ẩn danh (Wizard 3 bước)
-1. Trên thanh điều hướng Android, chuyển sang tab **Tố giác Ẩn danh**.
-2. **Bước 1: Soạn thảo & Đính kèm:**
-   - Chọn Danh mục: `Tham nhũng / Hối lộ`.
-   - Tiêu đề: `Phát hiện sai phạm tài chính tại Phòng Kế toán`.
-   - Nội dung: `Báo cáo chi tiết số liệu quỹ đen và sai lệch hóa đơn quý 3...`
-   - Bấm chọn tệp ảnh đính kèm: Ứng dụng tự động kích hoạt `MetadataSanitizer` để loại bỏ vị trí GPS và thông tin thiết bị.
-3. **Bước 2: Xử lý Mật mã học (Cryptographic Engine):**
-   - Bấm **"Tiến hành Ký mù & Mã hóa"**:
-   - Ứng dụng hiển thị quy trình xử lý trực quan:
-     + Sinh mã định danh ẩn danh `Case Token` ngẫu nhiên.
-     + Sinh cặp khóa ECC tạm thời cho vụ việc ($sk_{case}, pk_{case}$).
-     + Tính mã băm toàn vẹn $H$.
-     + Sinh yếu tố ngẫu nhiên $r$, làm mù thành $m'$.
-     + Gửi $m'$ lên Ban Tuân thủ xin chữ ký số mù.
-     + Nhận chữ ký $s'$, bóc mù tính $s$.
-     + Mã hóa ECIES nội dung và khóa file bằng Public Key của Thanh tra.
-4. **Bước 3: Nộp hồ sơ qua kênh ẩn danh:**
-   - Bấm **"Nộp Hồ Sơ Ẩn Danh"**.
-   - Hệ thống phản hồi nộp thành công! Hồ sơ được lưu an toàn vào `SecureVaultDatabase` (SQLCipher AES-256) trên thiết bị.
+### 2. Bộ kiểm thử bảo mật trên Terminal
 
-#### Bước 3: Đăng nhập Web Thanh tra - Tiếp nhận và Xử lý
-1. Mở trình duyệt Web truy cập: `http://localhost:8000/admin`.
-2. Đăng nhập bằng tài khoản Quản trị viên (`admin` / `Admin@123456`):
-   - Quản trị viên chỉ quản lý nhân viên và duyệt bài viết nội bộ. Quản trị viên **không** có quyền truy cập cụm dữ liệu ẩn danh.
-3. Đăng nhập bằng tài khoản Cán bộ Thanh tra (`officer` / `Officer@123456`):
-   - Vào mục **Hồ sơ Tố giác Ẩn danh**.
-   - Màn hình hiển thị vụ việc mới với mã băm toàn vẹn và trạng thái `PENDING`.
-   - Bấm nút **"Giải mã hồ sơ ECIES"**: Backend dùng Private Key ECC của Thanh tra giải mã thành công Tiêu đề, Nội dung và File bằng chứng.
-   - Cán bộ Thanh tra nhập phản hồi: *"Ban Thanh tra đã thụ lý hồ sơ của bạn. Yêu cầu cung cấp thêm biên bản họp nội bộ ngày 15/10."* và bấm Gửi.
+```bash
+./dev.sh test-security
+```
 
-#### Bước 4: Mobile Người tố giác kiểm tra phản hồi & Chat 2 chiều E2EE
-1. Mở lại ứng dụng di động, vào tab **Hồ sơ của tôi (Vault)**.
-2. Bấm vào hồ sơ vừa nộp: Ứng dụng giải mã và hiển thị phản hồi từ Ban Thanh tra.
-3. Bấm nút **"Trao đổi bảo mật (E2EE Chat)"**:
-   - Người tố giác soạn tin nhắn phản hồi: *"Tôi đã bổ sung tài liệu tại thư mục chia sẻ bảo mật."*
-   - Tin nhắn được mã hóa E2EE bằng Public Key của Thanh tra và gửi lên server.
+Chạy trên CSDL tạm (không đụng dữ liệu demo), mất dưới 1 giây, kết thúc bằng bảng tổng kết **5/5 PASS**.
+Thuyết minh theo đúng các dòng in ra:
 
-#### Bước 5: Kích hoạt Chế độ Hủy Khẩn Cấp (Panic PIN)
-1. Trong màn hình Vault, giả định tình huống người dùng bị đối tượng nghi vấn ép buộc mở điện thoại.
-2. Bấm vào biểu tượng Khiên khẩn cấp hoặc nhập mã **Panic PIN: `999999`**.
-3. Ứng dụng thực hiện Overwrite Shredding xóa trắng toàn bộ database mã hóa SQLCipher, xóa cặp khóa riêng tư và đặt lại ứng dụng về trạng thái mới cài đặt.
-4. Kẻ ép buộc xem điện thoại hoàn toàn không thấy bất kỳ dấu vết nào của các hồ sơ tố cáo đã gửi.
+**Kịch bản 1 — Chống chữ ký mù giả mạo.** Màn hình: *"Server từ chối chữ ký ngẫu nhiên… / từ khóa RSA không thuộc
+Compliance Officer (HTTP 400)"*.
+> "Chỉ hồ sơ mang chữ ký mù hợp lệ của Ban Thanh tra mới được nhận. Client làm mù $m' = H \cdot r^e \bmod N$, máy chủ
+> ký mà không biết $H$, client bóc mù $s = s' \cdot r^{-1} \bmod N$. Máy chủ chỉ kiểm tra $s^e \equiv H \pmod N$ —
+> biết người gửi là nhân viên hợp lệ nhưng không biết là ai. Chữ ký bịa hoặc ký bằng khóa khác đều bị từ chối."
+
+**Kịch bản 2 — Unlinkability & ranh giới CSDL cụm 2.** Màn hình: *"CSDL Cụm 2 không có trường định danh… bảng
+blind_sign_quotas không chứa cột timestamp… created_bucket làm tròn tới giờ chẵn"*.
+> "Bảng hạn mức ký mù chỉ đếm số lượt trong tuần, không lưu thời điểm; bảng hồ sơ không có khóa ngoại tới nhân viên
+> và chỉ lưu giờ nộp đã làm tròn. Người có toàn quyền CSDL cũng không ghép được hồ sơ với nhân viên."
+
+**Kịch bản 3 — Chống tráo đổi bằng chứng & nội dung.** Màn hình: *"từ chối khi 1 byte file bị tráo… khi mô tả bị
+sửa… nộp hồ sơ nguyên vẹn thành công (HTTP 201)"*.
+> "Thông điệp được ký mù gồm chuyên mục, tiêu đề, mô tả, mã hồ sơ, khóa công khai hồ sơ và **mã băm SHA‑256 của
+> từng tệp bằng chứng**. Sửa 1 byte tệp hay 1 chữ trong mô tả là chữ ký mất hiệu lực."
+
+**Kịch bản 4 — Tẩy siêu dữ liệu.** Màn hình: *"phát hiện EXIF GPS ban đầu… toàn bộ thẻ EXIF, GPS, thiết bị đã bị
+tẩy sạch"*.
+> "Ảnh chụp hiện trường thường chứa tọa độ GPS và đời máy — đủ để lần ra người chụp. App xóa các thông tin này (cả
+> ở video, ghi âm) trước khi mã hóa và gửi."
+
+**Kịch bản 5 — Panic PIN.** Màn hình: *"Mã khẩn cấp 999999 được kích hoạt… tiêu hủy bằng Overwrite Shredding"*.
+> "Khi bị ép mở máy, người dùng nhập mã khẩn cấp: khóa kho bị hủy trước, tệp dữ liệu bị ghi đè ngẫu nhiên rồi xóa,
+> app về trạng thái như mới cài."
+
+### 3. Demo app Android & web
+
+#### Bước 1 — Nhân viên đăng nhập, bảng tin có chữ chìm (app)
+1. Mở app → đăng nhập `NV001` / `employee123`.
+2. Màn **Bảng tin**: bài *"Chính sách An Toàn Thông Tin…"* có nhãn **Đã ghim**; bấm vào một bài để xem chi tiết và
+   bình luận.
+3. **Điểm nhấn:** chữ chìm chéo màn hình *"TÀI LIỆU NỘI BỘ • Nhân viên NV001 • ngày giờ"* — ai chụp lén bảng tin bằng
+   máy khác sẽ lộ mã nhân viên. Chữ chìm **chỉ có ở bảng tin**, không có ở màn tố giác.
+4. *(Nếu đang dùng bản `apk-demo`)* thử chụp màn hình → hệ thống báo không chụp được / ảnh đen.
+
+#### Bước 2 — Gửi tố giác ẩn danh (app, 3 bước)
+1. Bấm nút **Gửi tố giác** (góc dưới phải).
+2. **Nội dung:** chọn vấn đề (vd. *Tham nhũng tài chính*), nhập tiêu đề, mô tả; bấm **Ảnh/Video** để đính kèm ảnh
+   (chọn được cả video), **Ghi âm** hoặc **Tài liệu**. Chỉ vào dòng: *"Thông tin vị trí, thiết bị và tên tệp… sẽ
+   được tự động xóa trước khi gửi."* → **Tiếp tục**.
+3. **Xem lại:** kiểm tra nội dung; khung *"Thông tin của bạn được bảo vệ thế nào?"* tóm tắt 3 lớp bảo vệ → **Tiếp tục**.
+4. **Gửi đi:** bấm **Gửi tố giác**. App báo *"Đang gửi tố giác… thời điểm gửi được làm lệch ngẫu nhiên. Vui lòng
+   giữ màn hình này khoảng 1 phút."*
+   > Trong lúc chờ, thuyết minh: app vừa sinh mã hồ sơ ngẫu nhiên 128‑bit và cặp khóa riêng của hồ sơ, tính mã băm
+   > nội dung + tệp, làm mù và xin chữ ký (lúc này có đăng nhập — máy chủ chỉ trừ 1 lượt/tuần), bóc mù, mã hóa
+   > ECIES gửi Ban Thanh tra, rồi chờ ngẫu nhiên 20–60 giây mới nộp qua kênh ẩn danh để không ghép được thời điểm.
+5. App chuyển sang **Tố giác của tôi**, hiện hồ sơ mới *Mã #xxxxxx — Đã gửi*.
+
+#### Bước 3 — Quản trị viên không đọc được tố giác (web)
+1. Tab trình duyệt: đăng nhập `AD001` / `admin123`.
+2. Thanh bên chỉ có **Tổng quan, Nhân sự, Bảng tin** — không có mục *Hồ sơ tố giác*.
+   > "Quản trị viên vận hành hệ thống nhưng không có quyền xem tố giác, và cũng không tự cấp được quyền Thanh tra
+   > (quyền này chỉ cấp bằng lệnh trên máy chủ)."
+
+#### Bước 4 — Ban Thanh tra tiếp nhận, xử lý (web)
+1. Tab còn lại: đăng nhập `TT001` / `officer123` → **Hồ sơ tố giác**: hồ sơ mới ở trạng thái *Chờ thụ lý*, thời điểm
+   gửi chỉ hiện đến giờ chẵn.
+2. Bấm **Xem & xử lý**: nội dung được giải mã; phần **Bằng chứng đính kèm** có huy hiệu *"Đã ẩn thông tin vị trí"*,
+   bấm vào ảnh để xem ở tab mới.
+3. **Trạng thái hồ sơ** → chọn *Đang điều tra* → **Cập nhật**.
+4. Nhập phản hồi (vd. *"Ban Thanh tra đã thụ lý, đề nghị bổ sung thời gian cụ thể."*) → **Gửi phản hồi**.
+
+#### Bước 5 — Người tố giác nhận phản hồi, trao đổi hai chiều (app)
+1. Trên app, ở **Tố giác của tôi** bấm **Làm mới** → hồ sơ chuyển *Đang xử lý*.
+   (Có thể đăng xuất trước và vào bằng **Theo dõi tố giác đã gửi** ngay màn đăng nhập — không cần tài khoản.)
+2. Bấm vào hồ sơ: thấy tin của **Ban Thanh tra**; nhập trả lời ở ô *"Nhập thông tin bổ sung…"* → **Gửi**.
+3. Tin vừa gửi hiện *"(Tin nhắn bạn đã gửi — chỉ Ban Thanh tra đọc được)"* — vì tin được mã hóa cho Ban Thanh tra.
+4. Quay lại web `TT001`, tải lại hồ sơ: thấy tin của **"Người gửi (ẩn danh)"**.
+   > "Tin nhắn hai chiều được mã hóa và ký ECDSA: Thanh tra biết chắc tin đến từ đúng chủ hồ sơ mà không biết đó là ai."
+
+#### Bước 6 — Ban Giám đốc xem thống kê (web, tùy chọn)
+Đăng nhập `GD001` / `director123` → **Thống kê tố giác** (số hồ sơ theo trạng thái, chuyên mục — không có nội dung) và
+**Nhật ký thao tác** (vừa thấy các thao tác *xem hồ sơ, đổi trạng thái, phản hồi* của `TT001`).
+
+#### Bước 7 — Xóa khẩn cấp (app)
+1. Trong **Tố giác của tôi**: biểu tượng **chìa khóa** để đổi mã khẩn cấp (mặc định `999999`); biểu tượng **thùng rác
+   đỏ** để xóa.
+2. Bấm thùng rác → nhập `999999` → **Xóa dữ liệu** → app về màn đăng nhập; mở lại *Theo dõi tố giác đã gửi*:
+   *"Bạn chưa gửi tố giác nào"*.
+   > Lưu ý: hồ sơ trên máy chủ **vẫn còn** để Ban Thanh tra xử lý; chỉ dấu vết trên điện thoại bị xóa.
+
+### 4. Sự cố thường gặp khi demo
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| App báo không kết nối được | Máy chủ còn chạy không? Cắm lại cáp thì chạy lại `adb reverse tcp:8443 tcp:8443`; kiểm tra địa chỉ trong *Cài đặt kết nối* |
+| "Bạn đã dùng hết số lượt gửi tố giác trong tuần này" | Đăng nhập `NV002` (mỗi nhân viên 5 lần/tuần) |
+| "Bạn đã thử đăng nhập quá nhiều lần…" | Sai mật khẩu 5 lần → khóa 15 phút; dùng tài khoản khác |
+| Chụp màn hình ra đen | Đang dùng bản phát hành — cài lại `dist/cong-noi-bo.apk` để chụp ảnh báo cáo |
+| Web cảnh báo chứng chỉ | Bình thường với chứng chỉ nội bộ — *Nâng cao → Tiếp tục* |
 
 ---
 
@@ -294,14 +367,16 @@ Hệ thống đã triển khai chiến lược phòng thủ 3 tầng:
 
 ---
 
-## PHẦN 3: TỔNG KẾT BÀN GIAO & DANH MỤC TÀI NGUYÊN
+## PHẦN 3: TÀI NGUYÊN BÀN GIAO
 
-1. **Bộ mã nguồn Backend:** `backend/` (FastAPI, SQLite WAL, Mật mã RSA-2048 & ECIES P-256).
-2. **Ứng dụng Di động Android:** `android/` (Kotlin, Jetpack Compose, SQLCipher, build ra `app-debug.apk`).
-3. **Bộ kịch bản kiểm thử bảo mật:** `backend/run_security_tests.py` (5/5 kịch bản tự động).
-4. **Bộ tài liệu kỹ thuật hoàn chỉnh:**
-   - `docs/developer-guide.md`: Cài đặt môi trường và phát triển hệ thống.
-   - `docs/api-reference.md`: Đặc tả 12 RESTful API endpoints.
-   - `docs/security-whitepaper.md`: Cơ sở toán học, Threat Model và chứng minh Unlinkability.
-   - `docs/user-manual.md`: Sổ tay hướng dẫn Nhân viên, Quản trị viên và Cán bộ Thanh tra.
-   - `docs/demo-defense-guide.md`: Kịch bản demo và 12 câu hỏi phản biện bảo vệ đồ án KMA.
+1. **Backend:** `backend/` (FastAPI, SQLite, RSA-2048 chữ ký mù, ECIES P-256).
+2. **App Android:** `android/` (Kotlin, Jetpack Compose, SQLCipher). Bản thử nghiệm: `./dev.sh apk`; bản phát hành
+   để demo: `./dev.sh apk-demo`.
+3. **Kiểm thử bảo mật:** `./dev.sh test-security` (`backend/run_security_tests.py`, 5 kịch bản), toàn bộ test:
+   `./dev.sh test`.
+4. **Tài liệu:**
+   - `docs/user-manual.md`: hướng dẫn sử dụng cho Nhân viên, Ban Thanh tra, Quản trị viên.
+   - `docs/https-setup.md`: HTTPS nội bộ, chạy thử trên điện thoại cùng Wi‑Fi.
+   - `docs/deploy.md`: triển khai thật, build và ký bản phát hành.
+   - `docs/developer-guide.md`, `docs/api-reference.md`: phát triển và đặc tả API.
+   - `docs/security-whitepaper.md`: cơ sở mật mã, mô hình đe dọa.

@@ -1,5 +1,5 @@
 from typing import Generator
-from sqlalchemy import create_engine, event, Engine
+from sqlalchemy import create_engine, event, inspect, text, Engine
 from sqlalchemy.orm import sessionmaker, DeclarativeBase, Session
 
 from app.core.config import settings
@@ -44,3 +44,19 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+# Cột được thêm sau khi đã có CSDL triển khai (create_all không tự thêm cột vào bảng có sẵn).
+_ADDED_COLUMNS = (
+    ("case_messages", "officer_copy", "TEXT"),
+)
+
+
+def ensure_schema(bind: Engine = engine) -> None:
+    """Bổ sung các cột mới vào CSDL cũ (idempotent, gọi khi khởi động sau create_all)."""
+    insp = inspect(bind)
+    tables = set(insp.get_table_names())
+    with bind.begin() as conn:
+        for table, column, ddl in _ADDED_COLUMNS:
+            if table in tables and column not in {c["name"] for c in insp.get_columns(table)}:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))

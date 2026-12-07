@@ -1,0 +1,46 @@
+# Caddy — reverse proxy HTTPS cho Cổng Nội Bộ, máy chủ đặt tại tổ chức (on-premise).
+# Thay api.ten-mien-cua-ban.vn bằng tên miền thật (bản ghi DNS A trỏ về IP công khai của mạng tổ chức,
+# router chuyển tiếp cổng 80/443 về máy chủ). Caddy tự xin và gia hạn chứng chỉ Let's Encrypt.
+#
+# Mô hình lai (xem docs/deploy.md):
+#   - API cho app (đăng nhập, bản tin, chữ ký mù, nộp/theo dõi hồ sơ ẩn danh): mở ra Internet,
+#     để người tố giác nộp qua 4G/mạng nhà, không để lại dấu vết trên mạng tổ chức.
+#   - Cổng quản trị web /admin, API Ban Thanh tra /api/v1/officer (giải mã hồ sơ) và mọi đường dẫn khác:
+#     CHỈ mạng nội bộ / VPN. Từ ngoài trả 404 như không tồn tại.
+#
+# KHÔNG bật directive `log`: access log của proxy sẽ ghi IP + thời điểm của người tố giác.
+
+{
+	email admin@ten-mien-cua-ban.vn
+}
+
+api.ten-mien-cua-ban.vn {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	# Chặn khi: IP nguồn KHÔNG thuộc mạng nội bộ VÀ đường dẫn KHÔNG thuộc danh sách trắng của app.
+	#   - Mặc định coi mọi dải IP riêng (RFC 1918 + loopback) là nội bộ. Nên thu hẹp về đúng dải
+	#     LAN + dải VPN của tổ chức, ví dụ: not remote_ip 192.168.10.0/24 10.8.0.0/24
+	#   - Danh sách trắng = đúng các route app Android gọi (data/api/*.kt). Thêm route mới cho app thì
+	#     phải thêm vào đây, nếu không app ở ngoài mạng nội bộ sẽ nhận 404.
+	@blocked {
+		not remote_ip 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 ::1
+		not path /health /api/v1/auth/login /api/v1/auth/me /api/v1/posts /api/v1/posts/* /api/v1/compliance/* /api/v1/anonymous/*
+	}
+	respond @blocked "Not Found" 404
+
+	encode gzip
+
+	# Giới hạn kích thước request (khớp MAX_EVIDENCE_FILES × MAX_EVIDENCE_FILE_MB + dư)
+	request_body {
+		max_size 520MB
+	}
+
+	reverse_proxy 127.0.0.1:8000 {
+		# Không chuyển IP thật của client vào ứng dụng
+		header_up -X-Forwarded-For
+		header_up -X-Real-IP
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

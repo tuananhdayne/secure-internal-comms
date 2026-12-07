@@ -2,32 +2,33 @@ package com.atbm.app.data.db
 
 import android.content.ContentValues
 import android.content.Context
-import net.sqlcipher.database.SQLiteDatabase
-import net.sqlcipher.database.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 import java.io.File
 import java.security.SecureRandom
 
 /**
  * Kho Lưu Trữ Bí Mật Cục Bộ Mã Hóa (Secure Vault) trên Android.
- * Sử dụng SQLCipher mã hóa toàn bộ cơ sở dữ liệu ở tầng đĩa (AES-256).
+ * Sử dụng SQLCipher (net.zetetic:sqlcipher-android — thư viện native căn chỉnh trang 16 KB)
+ * mã hóa toàn bộ cơ sở dữ liệu ở tầng đĩa (AES-256). Định dạng tệp giữ nguyên SQLCipher 4 nên kho
+ * tạo bởi bản cũ (android-database-sqlcipher) vẫn mở được bằng cùng khóa.
+ *
+ * Không dùng SQLiteOpenHelper: khóa kho chỉ được biết SAU bước chuyển đổi khóa cũ (và đổi sau khi
+ * xóa khẩn cấp), nên mỗi thao tác tự mở kho bằng khóa hiện hành rồi đóng lại.
  * 
  * NGUYÊN TẮC AN TOÀN & PANIC PIN:
- * - Lưu trữ Case Token, Case Private Key (ECC P-256), Chữ ký mù đã bóc s.
+ * - Khóa mở kho là khóa ngẫu nhiên RIÊNG của thiết bị, bọc trong Android Keystore (xem [VaultKey]).
+ * - Chỉ lưu tối thiểu để theo dõi hồ sơ: mã hồ sơ, khóa riêng hồ sơ, tiêu đề/chuyên mục, trạng thái,
+ *   số tin nhắn. KHÔNG lưu chữ ký mù và khóa công khai (cột còn giữ để tương thích, luôn rỗng).
  * - Hỗ trợ hàm emergencyWipe(): Tiêu hủy toàn bộ dữ liệu bằng ghi đè ngẫu nhiên
  *   (Zeroize / Forensic Shredding) khi người dùng kích hoạt mã khẩn cấp (Panic PIN).
  */
-class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
-    context,
-    DATABASE_NAME,
-    null,
-    DATABASE_VERSION
-) {
+class SecureVaultDatabase(context: Context) {
 
+    private val appContext: Context = context.applicationContext
     private val dbFile: File = context.getDatabasePath(DATABASE_NAME)
 
     init {
-        // Nạp native libraries của SQLCipher
-        SQLiteDatabase.loadLibs(context)
+        loadNativeLibrary()
     }
 
     companion object {
@@ -45,9 +46,80 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
         const val COL_CREATED_AT = "created_at"
         const val COL_LAST_MESSAGE_COUNT = "last_message_count"
         const val COL_HAS_UNREAD = "has_unread"
+
+        @Volatile private var migrated = false
+        @Volatile private var libraryLoaded = false
+
+        @Synchronized
+        private fun loadNativeLibrary() {
+            if (libraryLoaded) return
+            System.loadLibrary("sqlcipher")
+            libraryLoaded = true
+        }
+
+        private fun key(passphrase: String): ByteArray = passphrase.toByteArray(Charsets.UTF_8)
     }
 
-    override fun onCreate(db: SQLiteDatabase) {
+    /**
+     * Chuyển kho của bản cài cũ (khóa cố định dùng chung) sang khóa riêng của thiết bị, đồng thời
+     * xóa các dữ liệu không cần giữ (chữ ký mù, khóa công khai). Chạy một lần mỗi tiến trình.
+     */
+    @Synchronized
+    private fun migrateIfNeeded() {
+        if (migrated) return
+        if (!VaultKey.exists(appContext) && dbFile.exists()) {
+            try {
+                val legacy = SQLiteDatabase.openDatabase(
+                    dbFile.path, key(VaultKey.LEGACY_PASSPHRASE), null, SQLiteDatabase.OPEN_READWRITE, null, null
+                )
+                try {
+                    legacy.execSQL("UPDATE $TABLE_CASES SET $COL_SIGNATURE = '', $COL_PUB_KEY = ''")
+                } catch (_: Exception) {
+                }
+                legacy.changePassword(key(VaultKey.passphrase(appContext)))
+                legacy.close()
+            } catch (_: Exception) {
+                // Không mở được bằng khóa cũ (file hỏng): không thể khôi phục -> ghi đè rồi tạo kho mới.
+                try {
+                    dbFile.writeBytes(ByteArray(dbFile.length().toInt()).also { SecureRandom().nextBytes(it) })
+                } catch (_: Exception) {
+                }
+                dbFile.delete()
+                VaultKey.destroy(appContext)
+            }
+        }
+        migrated = true
+    }
+
+    /** Mở (hoặc tạo) kho bằng khóa hiện hành, bảo đảm có bảng và đúng phiên bản lược đồ. */
+    @Synchronized
+    private fun open(): SQLiteDatabase {
+        migrateIfNeeded()
+        dbFile.parentFile?.mkdirs()
+        val db = SQLiteDatabase.openDatabase(
+            dbFile.path,
+            key(VaultKey.passphrase(appContext)),
+            null,
+            SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY,
+            null,
+            null
+        )
+        val version = db.version
+        if (version == 0) {
+            onCreate(db)
+            db.version = DATABASE_VERSION
+        } else if (version < DATABASE_VERSION) {
+            onUpgrade(db, version, DATABASE_VERSION)
+            db.version = DATABASE_VERSION
+        }
+        return db
+    }
+
+    private fun writable(): SQLiteDatabase = open()
+
+    private fun readable(): SQLiteDatabase = open()
+
+    private fun onCreate(db: SQLiteDatabase) {
         val createSql = """
             CREATE TABLE IF NOT EXISTS $TABLE_CASES (
                 $COL_TOKEN TEXT PRIMARY KEY,
@@ -65,7 +137,7 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
         db.execSQL(createSql)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+    private fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         ensureColumns(db)
     }
 
@@ -83,8 +155,8 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
         val category: String,
         val title: String,
         val casePrivateKeyHex: String,
-        val casePublicKeyHex: String,
-        val unblindedSignature: String,
+        val casePublicKeyHex: String = "",     // không còn lưu (tính lại được từ khóa riêng)
+        val unblindedSignature: String = "",   // không còn lưu (chỉ cần lúc gửi)
         val status: String,
         val createdAt: String,
         val lastMessageCount: Int = 0,
@@ -94,16 +166,16 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
     /**
      * Thêm hoặc cập nhật hồ sơ vào Secure Vault.
      */
-    fun saveCase(passphrase: String, item: VaultCaseItem) {
-        val db = getWritableDatabase(passphrase)
+    fun saveCase(item: VaultCaseItem) {
+        val db = writable()
         ensureColumns(db)
         val values = ContentValues().apply {
             put(COL_TOKEN, item.caseToken)
             put(COL_CATEGORY, item.category)
             put(COL_TITLE, item.title)
             put(COL_PRIV_KEY, item.casePrivateKeyHex)
-            put(COL_PUB_KEY, item.casePublicKeyHex)
-            put(COL_SIGNATURE, item.unblindedSignature)
+            put(COL_PUB_KEY, "")
+            put(COL_SIGNATURE, "")
             put(COL_STATUS, item.status)
             put(COL_CREATED_AT, item.createdAt)
             put(COL_LAST_MESSAGE_COUNT, item.lastMessageCount)
@@ -116,9 +188,9 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
     /**
      * Lấy danh sách toàn bộ hồ sơ trong Vault.
      */
-    fun getAllCases(passphrase: String): List<VaultCaseItem> {
+    fun getAllCases(): List<VaultCaseItem> {
         val list = mutableListOf<VaultCaseItem>()
-        val db = getReadableDatabase(passphrase)
+        val db = readable()
         ensureColumns(db)
         val cursor = db.query(TABLE_CASES, null, null, null, null, null, "$COL_CREATED_AT DESC")
 
@@ -161,8 +233,8 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
     /**
      * Cập nhật trạng thái hồ sơ.
      */
-    fun updateCaseStatus(passphrase: String, caseToken: String, newStatus: String) {
-        val db = getWritableDatabase(passphrase)
+    fun updateCaseStatus(caseToken: String, newStatus: String) {
+        val db = writable()
         ensureColumns(db)
         val values = ContentValues().apply {
             put(COL_STATUS, newStatus)
@@ -171,11 +243,18 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
         db.close()
     }
 
+    /** Xóa một hồ sơ khỏi kho (dùng khi máy chủ từ chối hồ sơ vừa gửi). */
+    fun deleteCase(caseToken: String) {
+        val db = writable()
+        db.delete(TABLE_CASES, "$COL_TOKEN = ?", arrayOf(caseToken))
+        db.close()
+    }
+
     /**
      * Đánh dấu hồ sơ đã đọc và cập nhật số lượng tin nhắn hiện tại.
      */
-    fun markCaseAsRead(passphrase: String, caseToken: String, currentMessageCount: Int) {
-        val db = getWritableDatabase(passphrase)
+    fun markCaseAsRead(caseToken: String, currentMessageCount: Int) {
+        val db = writable()
         ensureColumns(db)
         val values = ContentValues().apply {
             put(COL_HAS_UNREAD, 0)
@@ -189,13 +268,12 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
      * Đồng bộ hồ sơ khi có cập nhật mới từ Ban Thanh tra.
      */
     fun updateCaseSync(
-        passphrase: String,
         caseToken: String,
         newStatus: String,
         newMessageCount: Int,
         hasNewUpdate: Boolean
     ) {
-        val db = getWritableDatabase(passphrase)
+        val db = writable()
         ensureColumns(db)
         val values = ContentValues().apply {
             put(COL_STATUS, newStatus)
@@ -211,9 +289,9 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
     /**
      * Đếm tổng số hồ sơ có phản hồi hoặc cập nhật chưa đọc.
      */
-    fun getUnreadCount(passphrase: String): Int {
+    fun getUnreadCount(): Int {
         var count = 0
-        val db = getReadableDatabase(passphrase)
+        val db = readable()
         ensureColumns(db)
         try {
             val cursor = db.rawQuery("SELECT COUNT(*) FROM $TABLE_CASES WHERE $COL_HAS_UNREAD = 1", null)
@@ -234,8 +312,10 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
      * 2. Xóa hoàn toàn file vật lý khỏi bộ nhớ thiết bị.
      */
     fun emergencyWipe() {
+        // Hủy khóa trước: kể cả khi ghi đè file thất bại, dữ liệu cũng không thể giải mã nữa.
+        VaultKey.destroy(appContext)
+        migrated = false
         try {
-            close()
             if (dbFile.exists()) {
                 val length = dbFile.length()
                 val randomBytes = ByteArray(length.toInt())
@@ -246,6 +326,10 @@ class SecureVaultDatabase(context: Context) : SQLiteOpenHelper(
         } catch (_: Exception) {
             // Đảm bảo không bị crash khi khẩn cấp
             dbFile.delete()
+        }
+        // Tệp phụ của SQLite (nếu có) cũng xóa theo
+        for (suffix in listOf("-journal", "-wal", "-shm")) {
+            File(dbFile.path + suffix).delete()
         }
     }
 }

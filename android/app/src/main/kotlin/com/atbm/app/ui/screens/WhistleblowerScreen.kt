@@ -4,12 +4,25 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LocationOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,33 +33,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.atbm.app.data.api.BlindSignRequest
-import com.atbm.app.data.api.NetworkClient
-import com.atbm.app.data.db.SecureVaultDatabase
-import com.atbm.app.domain.crypto.EciesHelper
-import com.atbm.app.domain.crypto.MetadataSanitizer
-import com.atbm.app.domain.crypto.RsaBlindClient
+import com.atbm.app.domain.submission.SelectedEvidenceFile
+import com.atbm.app.domain.submission.executeFullWhistleblowerFlow
+import com.atbm.app.domain.submission.keepsHiddenInfo
+import com.atbm.app.ui.components.DisplayText
 import com.atbm.app.ui.theme.*
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.File
-import java.math.BigInteger
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
-data class SelectedEvidenceFile(
-    val uri: Uri,
-    val name: String,
-    val size: Long,
-    val mimeType: String,
-    val typeLabel: String
-)
 
 private fun queryUriFileInfo(context: Context, uri: Uri): Pair<String, Long> {
     var name = "evidence_${System.currentTimeMillis()}"
@@ -72,6 +66,16 @@ private fun formatFileSize(bytes: Long): String {
     return "$formatted ${units[digitGroups]}"
 }
 
+/** Lưu danh sách tệp đã chọn (chỉ địa chỉ tệp và thông tin hiển thị, không lưu nội dung tệp). */
+private val EvidenceListSaver = listSaver<List<SelectedEvidenceFile>, String>(
+    save = { list -> list.flatMap { listOf(it.uri.toString(), it.name, it.size.toString(), it.mimeType, it.typeLabel) } },
+    restore = { flat ->
+        flat.chunked(5).map { (uri, name, size, mime, label) ->
+            SelectedEvidenceFile(Uri.parse(uri), name, size.toLongOrNull() ?: 0L, mime, label)
+        }
+    }
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WhistleblowerScreen(
@@ -82,12 +86,15 @@ fun WhistleblowerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var currentStep by remember { mutableStateOf(1) }
-    var category by remember { mutableStateOf("Tham nhũng tài chính") }
-    var customCategory by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var attachedFiles by remember { mutableStateOf<List<SelectedEvidenceFile>>(emptyList()) }
+    // rememberSaveable: giữ bản đang soạn khi hệ thống dựng lại màn hình (vd. đóng app lúc đang chọn ảnh)
+    var currentStep by rememberSaveable { mutableStateOf(1) }
+    var category by rememberSaveable { mutableStateOf("Tham nhũng tài chính") }
+    var customCategory by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var attachedFiles by rememberSaveable(stateSaver = EvidenceListSaver) {
+        mutableStateOf<List<SelectedEvidenceFile>>(emptyList())
+    }
 
     val effectiveCategory = if (category == "Khác") {
         if (customCategory.isNotBlank()) "Khác: ${customCategory.trim()}".take(45) else "Khác"
@@ -98,19 +105,17 @@ fun WhistleblowerScreen(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isProcessing by remember { mutableStateOf(false) }
 
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
-    ) { uris: List<Uri> ->
+    val onFilesPicked: (List<Uri>) -> Unit = { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             val newItems = uris.map { uri ->
                 val (name, size) = queryUriFileInfo(context, uri)
                 val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
                 val label = when {
-                    mime.startsWith("image/") -> "📷 Ảnh"
-                    mime.startsWith("video/") -> "🎥 Video"
-                    mime.startsWith("audio/") -> "🎙️ Âm thanh"
-                    mime.contains("pdf") -> "📄 PDF"
-                    else -> "📎 Tệp"
+                    mime.startsWith("image/") -> "Ảnh"
+                    mime.startsWith("video/") -> "Video"
+                    mime.startsWith("audio/") -> "Ghi âm"
+                    mime.contains("pdf") -> "PDF"
+                    else -> "Tài liệu"
                 }
                 SelectedEvidenceFile(uri, name, size, mime, label)
             }
@@ -119,21 +124,37 @@ fun WhistleblowerScreen(
             attachedFiles = attachedFiles + filtered
         }
     }
+    // Ghi âm / tài liệu: trình chọn tệp của hệ thống
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents(),
+        onResult = onFilesPicked
+    )
+    // Ảnh/Video: trình chọn ảnh của Android (chọn được cả ảnh lẫn video, không cần quyền đọc bộ nhớ)
+    val mediaPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(),
+        onResult = onFilesPicked
+    )
+
+    // Đang gửi (có bước chờ ngẫu nhiên ~1 phút): chặn nút Back hệ thống để không hủy giữa chừng
+    androidx.activity.compose.BackHandler(enabled = isProcessing) {}
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        text = "Cổng Tố Giác Ẩn Danh (Wizard Bước $currentStep/3)",
+                        text = "Gửi tố giác ẩn danh",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Text("←", fontSize = 20.sp, color = TextPrimary)
+                    IconButton(onClick = {
+                        if (isProcessing) return@IconButton  // đang gửi: rời màn hình sẽ hủy việc gửi
+                        if (currentStep > 1) { currentStep -= 1; statusMessage = null } else onNavigateBack()
+                    }) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Quay lại", tint = TextPrimary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CardDark)
@@ -154,8 +175,8 @@ fun WhistleblowerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 StepIndicator(step = 1, title = "Nội dung", active = currentStep >= 1)
-                StepIndicator(step = 2, title = "Mật mã & ECIES", active = currentStep >= 2)
-                StepIndicator(step = 3, title = "Ký Mù & Nộp", active = currentStep >= 3)
+                StepIndicator(step = 2, title = "Xem lại", active = currentStep >= 2)
+                StepIndicator(step = 3, title = "Gửi đi", active = currentStep >= 3)
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -184,21 +205,29 @@ fun WhistleblowerScreen(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Danh mục sai phạm:", fontSize = 13.sp, color = TextSecondary)
+                        Text("Bạn muốn tố giác về vấn đề gì?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                         Spacer(modifier = Modifier.height(6.dp))
-                        listOf("Tham nhũng tài chính", "Quấy rối công sở", "Vi phạm bảo mật ATBM", "Gian lận đấu thầu", "Khác").forEach { cat ->
+                        listOf("Tham nhũng tài chính", "Quấy rối công sở", "Vi phạm an toàn thông tin", "Gian lận đấu thầu", "Khác").forEach { cat ->
+                            // Cả dòng (chữ + nút) đều chọn được, đúng vai trò "radio" cho trình đọc màn hình
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
+                                    .selectable(
+                                        selected = (category == cat),
+                                        onClick = { category = cat },
+                                        role = androidx.compose.ui.semantics.Role.RadioButton
+                                    )
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 4.dp)
                             ) {
                                 RadioButton(
                                     selected = (category == cat),
-                                    onClick = { category = cat },
+                                    onClick = null,
                                     colors = RadioButtonDefaults.colors(selectedColor = AccentCyan)
                                 )
-                                Text(cat, fontSize = 13.sp, color = TextPrimary)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(cat, fontSize = 14.sp, color = TextPrimary)
                             }
                         }
 
@@ -207,7 +236,7 @@ fun WhistleblowerScreen(
                             OutlinedTextField(
                                 value = customCategory,
                                 onValueChange = { customCategory = it },
-                                label = { Text("Mô tả danh mục khác (tùy chọn)") },
+                                label = { Text("Vấn đề khác (không bắt buộc)") },
                                 placeholder = { Text("Ví dụ: Bắt nạt nơi làm việc, an toàn lao động...") },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -224,7 +253,8 @@ fun WhistleblowerScreen(
                         OutlinedTextField(
                             value = title,
                             onValueChange = { title = it },
-                            label = { Text("Tiêu đề vụ việc") },
+                            label = { Text("Tiêu đề ngắn gọn") },
+                            placeholder = { Text("VD: Chi khống tiền công tác phí quý 3") },
                             modifier = Modifier.fillMaxWidth(),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = TextPrimary,
@@ -237,7 +267,8 @@ fun WhistleblowerScreen(
                         OutlinedTextField(
                             value = description,
                             onValueChange = { description = it },
-                            label = { Text("Mô tả chi tiết bằng chứng") },
+                            label = { Text("Mô tả chi tiết") },
+                            placeholder = { Text("Sự việc gì, xảy ra khi nào, ở đâu, ai liên quan…") },
                             modifier = Modifier.fillMaxWidth(),
                             minLines = 4,
                             colors = OutlinedTextFieldDefaults.colors(
@@ -248,14 +279,14 @@ fun WhistleblowerScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            "📎 Đính kèm tệp bằng chứng đa phương tiện:",
+                            "Đính kèm bằng chứng (không bắt buộc)",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "Hỗ trợ ảnh chụp hiện trường, video, tệp ghi âm giọng nói, tài liệu mật. Ảnh sẽ được tự động tẩy sạch 100% EXIF/GPS.",
+                            "Ảnh, video, ghi âm hoặc tài liệu. Thông tin vị trí, thiết bị và tên tệp trong ảnh, video, ghi âm sẽ được tự động xóa trước khi gửi.",
                             fontSize = 11.sp,
                             color = TextSecondary,
                             lineHeight = 16.sp
@@ -267,12 +298,18 @@ fun WhistleblowerScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
-                                onClick = { filePickerLauncher.launch("image/*") },
+                                onClick = {
+                                    mediaPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                                    )
+                                },
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentCyan)
                             ) {
-                                Text("📷/🎥 Ảnh/Video", fontSize = 11.sp)
+                                Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Ảnh/Video", fontSize = 11.sp)
                             }
                             OutlinedButton(
                                 onClick = { filePickerLauncher.launch("audio/*") },
@@ -280,7 +317,9 @@ fun WhistleblowerScreen(
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentGreen)
                             ) {
-                                Text("🎙️ Ghi Âm", fontSize = 11.sp)
+                                Icon(Icons.Outlined.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Ghi âm", fontSize = 11.sp)
                             }
                             OutlinedButton(
                                 onClick = { filePickerLauncher.launch("*/*") },
@@ -288,14 +327,16 @@ fun WhistleblowerScreen(
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentAmber)
                             ) {
-                                Text("📄 Tài Liệu", fontSize = 11.sp)
+                                Icon(Icons.Outlined.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Tài liệu", fontSize = 11.sp)
                             }
                         }
 
                         if (attachedFiles.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                "Danh sách tệp đã chọn (${attachedFiles.size} tệp):",
+                                "Đã chọn ${attachedFiles.size} tệp",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = AccentCyan
@@ -320,7 +361,16 @@ fun WhistleblowerScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier.weight(1f)
                                             ) {
-                                                Text(fileItem.typeLabel, fontSize = 13.sp, modifier = Modifier.padding(end = 6.dp))
+                                                Icon(
+                                                    when (fileItem.typeLabel) {
+                                                        "Ảnh", "Video" -> Icons.Outlined.Image
+                                                        "Ghi âm" -> Icons.Outlined.Mic
+                                                        else -> Icons.Outlined.Description
+                                                    },
+                                                    contentDescription = fileItem.typeLabel,
+                                                    tint = AccentCyan,
+                                                    modifier = Modifier.padding(end = 8.dp).size(18.dp)
+                                                )
                                                 Column {
                                                     Text(
                                                         text = fileItem.name,
@@ -330,17 +380,25 @@ fun WhistleblowerScreen(
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                     Text(
-                                                        text = "${formatFileSize(fileItem.size)} • ${fileItem.mimeType}",
+                                                        text = "${fileItem.typeLabel} • ${formatFileSize(fileItem.size)}",
                                                         fontSize = 10.sp,
                                                         color = TextSecondary
                                                     )
+                                                    if (fileItem.keepsHiddenInfo()) {
+                                                        Text(
+                                                            text = "Tệp này được gửi nguyên bản và có thể còn tên người soạn, ngày tạo. Nên xuất lại hoặc chụp ảnh tài liệu nếu lo ngại.",
+                                                            fontSize = 10.sp,
+                                                            color = Color(0xFFF59E0B),
+                                                            lineHeight = 13.sp
+                                                        )
+                                                    }
                                                 }
                                             }
                                             IconButton(
                                                 onClick = { attachedFiles = attachedFiles.filter { it.uri != fileItem.uri } },
                                                 modifier = Modifier.size(28.dp)
                                             ) {
-                                                Text("✕", color = Color(0xFFEF4444), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                Icon(Icons.Outlined.Close, contentDescription = "Bỏ tệp này", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
                                             }
                                         }
                                     }
@@ -353,21 +411,22 @@ fun WhistleblowerScreen(
                         Button(
                             onClick = {
                                 if (title.isNotBlank() && description.isNotBlank()) {
+                                    statusMessage = null
                                     currentStep = 2
                                 } else {
-                                    statusMessage = "Vui lòng nhập đầy đủ tiêu đề và nội dung mô tả."
+                                    statusMessage = "Vui lòng nhập tiêu đề và mô tả chi tiết trước khi tiếp tục."
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentBlue, contentColor = Color.White)
                         ) {
-                            Text("Tiếp Tục (Bước 2: Mã Hóa & Tẩy EXIF)")
+                            Text("Tiếp tục", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
 
-            // GIAO DIỆN BƯỚC 2: MÃ HÓA & CHUẨN BỊ BẰNG CHỨNG
+            // GIAO DIỆN BƯỚC 2: XEM LẠI
             if (currentStep == 2) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -375,36 +434,43 @@ fun WhistleblowerScreen(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "🛡️ CƠ CHẾ BẢO MẬT ĐẦU CUỐI (ECIES & EXIF STRIPPING)",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AccentCyan
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "1. Toàn bộ tiêu đề và mô tả sẽ được mã hóa bằng ECIES P-256 bằng Public Key của Ban Thanh tra.\n" +
-                                   "2. Số lượng tệp đính kèm: ${attachedFiles.size} tệp. Toàn bộ ảnh sẽ được tẩy sạch 100% EXIF/GPS coordinates; các tệp video, âm thanh, tài liệu được băm toàn vẹn SHA-256.\n" +
-                                   "3. Một cặp khóa EC mới được sinh ra dành riêng cho hồ sơ này.",
-                            fontSize = 12.sp,
-                            color = TextSecondary,
-                            lineHeight = 18.sp
-                        )
+                        Text("Kiểm tra lại nội dung", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        ReviewRow("Vấn đề", effectiveCategory)
+                        ReviewRow("Tiêu đề", title)
+                        ReviewRow("Mô tả", description, maxLines = 4)
+                        ReviewRow("Tệp đính kèm", if (attachedFiles.isEmpty()) "Không có" else "${attachedFiles.size} tệp")
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = BorderDark)
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text("Thông tin của bạn được bảo vệ thế nào?", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        PrivacyPoint(Icons.Outlined.VisibilityOff, "Không ai biết bạn là người gửi — kể cả Ban Thanh tra và Quản trị viên.")
+                        PrivacyPoint(Icons.Outlined.Lock, "Nội dung được khóa ngay trên điện thoại, chỉ Ban Thanh tra mở được.")
+                        PrivacyPoint(Icons.Outlined.LocationOff, "Vị trí, thông tin thiết bị và tên tệp gốc của ảnh, video, ghi âm được xóa trước khi gửi.")
 
                         Spacer(modifier = Modifier.height(20.dp))
 
-                        Button(
-                            onClick = { currentStep = 3 },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentCyan)
-                        ) {
-                            Text("Xác Nhận & Sang Bước 3 (Ký Mù & Nộp)")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { currentStep = 1 },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Sửa lại") }
+                            Button(
+                                onClick = { currentStep = 3 },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = AccentBlue, contentColor = Color.White)
+                            ) {
+                                Text("Tiếp tục", fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
             }
 
-            // GIAO DIỆN BƯỚC 3: XIN CHỮ KÝ MÙ & NỘP HỒ SƠ ẨN DANH
+            // GIAO DIỆN BƯỚC 3: GỬI (ký mù + nộp ẩn danh chạy ngầm)
             if (currentStep == 3) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -412,18 +478,15 @@ fun WhistleblowerScreen(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Sẵn sàng gửi", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "🔐 DAVID CHAUM RSA BLIND SIGNATURE",
+                            text = "Ứng dụng sẽ xác nhận bạn là nhân viên hợp lệ rồi gửi tố giác đi dưới dạng ẩn danh. " +
+                                "Hệ thống chỉ biết có một nhân viên đã gửi, không biết đó là ai.\n\n" +
+                                "Mỗi tuần bạn được gửi tối đa 5 tố giác. Sau khi gửi, bạn có thể theo dõi tiến độ trong mục \"Tố giác của tôi\".",
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AccentAmber
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Ứng dụng sẽ tính mã băm H (ràng buộc nội dung và ${if (attachedFiles.isNotEmpty()) "${attachedFiles.size} tệp đính kèm" else "bằng chứng ban đầu"}), nhân hệ số mù r ngẫu nhiên thành m*. Server ký mù s* và trả về mà KHÔNG THỂ BIẾT nội dung bên dưới. Sau đó ứng dụng tự bóc mù ra s và nộp ẩn danh.",
-                            fontSize = 12.sp,
                             color = TextSecondary,
-                            lineHeight = 18.sp
+                            lineHeight = 19.sp
                         )
 
                         Spacer(modifier = Modifier.height(20.dp))
@@ -451,19 +514,36 @@ fun WhistleblowerScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color.White),
                             enabled = !isProcessing
                         ) {
                             if (isProcessing) {
                                 CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
                             } else {
-                                Text("🚀 KÝ MÙ & NỘP HỒ SƠ ẨN DANH NGAY", fontWeight = FontWeight.Bold)
+                                Text("Gửi tố giác", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReviewRow(label: String, value: String, maxLines: Int = 2) {
+    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+        Text(label, fontSize = 11.sp, color = TextSecondary)
+        Text(value, fontSize = 13.sp, color = TextPrimary, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun PrivacyPoint(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(vertical = 4.dp)) {
+        Icon(icon, contentDescription = null, tint = AccentGreen, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(text, fontSize = 12.sp, color = TextSecondary, lineHeight = 17.sp)
     }
 }
 
@@ -491,188 +571,5 @@ fun StepIndicator(step: Int, title: String, active: Boolean) {
             color = if (active) TextPrimary else TextSecondary,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
         )
-    }
-}
-
-/**
- * Thực thi toàn bộ quy trình mật mã toán học và nộp hồ sơ.
- */
-private suspend fun executeFullWhistleblowerFlow(
-    context: Context,
-    token: String,
-    category: String,
-    title: String,
-    description: String,
-    attachedFiles: List<SelectedEvidenceFile>,
-    onStatus: (String) -> Unit,
-    onSuccess: (String) -> Unit
-) = withContext(Dispatchers.IO) {
-    try {
-        onStatus("1. Đang lấy Public Key RSA & ECC của Ban Thanh tra...")
-        val keysResp = NetworkClient.identifiedApi.getOfficerPublicKeys("Bearer $token")
-        if (!keysResp.isSuccessful || keysResp.body() == null) {
-            onStatus("Lỗi lấy Public Key: ${keysResp.code()}")
-            return@withContext
-        }
-        val officerKeys = keysResp.body()!!
-        val e = BigInteger(officerKeys.blindSignPub.e.removePrefix("0x"), 16)
-        val n = BigInteger(officerKeys.blindSignPub.n.removePrefix("0x"), 16)
-        val officerChatPubHex = officerKeys.chatPubHex
-
-        onStatus("2. Đang sinh cặp khóa EC và mã hóa ECIES Title/Description...")
-        val caseKeyPair = EciesHelper.generateEcKeyPair()
-        val casePubKeyHex = EciesHelper.exportPublicKeyToHex(caseKeyPair.public)
-        val casePrivKeyHex = EciesHelper.exportPrivateKeyToHex(caseKeyPair.private)
-        val caseToken = "CASE-${System.currentTimeMillis()}"
-
-        // Mã hóa ECIES nội dung: title|||description theo format giải mã của Ban Thanh tra
-        val fullPayload = "$title|||$description".toByteArray(Charsets.UTF_8)
-        val encPayload = EciesHelper.eciesEncrypt(officerChatPubHex, fullPayload)
-        val encTitleHex = encPayload.ciphertextHex.take(32)
-        val encDescHex = encPayload.ciphertextHex
-
-        // 3. Chuẩn bị các tệp bằng chứng và tính mã băm SHA-256
-        onStatus("3. Đang xử lý các tệp đính kèm & tẩy siêu dữ liệu EXIF...")
-        val evidenceParts = mutableListOf<MultipartBody.Part>()
-        val fileHashes = mutableListOf<String>()
-
-        if (attachedFiles.isEmpty()) {
-            val dummyEvidence = "ATBM_EVIDENCE_CLEAN_DATA_${System.currentTimeMillis()}".toByteArray(Charsets.UTF_8)
-            val fileSha256 = MetadataSanitizer.computeSha256(dummyEvidence)
-            fileHashes.add(fileSha256)
-
-            val tempFile = File(context.cacheDir, "evidence_${System.currentTimeMillis()}.bin").apply {
-                writeBytes(dummyEvidence)
-            }
-            val binType = "application/octet-stream".toMediaTypeOrNull()
-            evidenceParts.add(
-                MultipartBody.Part.createFormData(
-                    "files",
-                    tempFile.name,
-                    tempFile.asRequestBody(binType)
-                )
-            )
-        } else {
-            for ((index, fileItem) in attachedFiles.withIndex()) {
-                val rawBytes = context.contentResolver.openInputStream(fileItem.uri)?.use { stream ->
-                    stream.readBytes()
-                } ?: continue
-
-                val isImage = fileItem.mimeType.startsWith("image/") ||
-                    fileItem.name.lowercase().endsWith(".jpg") ||
-                    fileItem.name.lowercase().endsWith(".jpeg") ||
-                    fileItem.name.lowercase().endsWith(".png") ||
-                    fileItem.name.lowercase().endsWith(".webp")
-
-                val cleanBytes: ByteArray
-                val fHash: String
-                if (isImage) {
-                    val sanitized = try {
-                        MetadataSanitizer.sanitizeImage(rawBytes)
-                    } catch (_: Exception) {
-                        null
-                    }
-                    if (sanitized != null) {
-                        cleanBytes = sanitized.cleanBytes
-                        fHash = sanitized.sha256Hash
-                    } else {
-                        cleanBytes = rawBytes
-                        fHash = MetadataSanitizer.computeSha256(rawBytes)
-                    }
-                } else {
-                    cleanBytes = rawBytes
-                    fHash = MetadataSanitizer.computeSha256(rawBytes)
-                }
-
-                val safeBaseName = fileItem.name.replace("[^a-zA-Z0-9._-]".toRegex(), "_")
-                val tempFile = File(context.cacheDir, "ev_${index}_${System.currentTimeMillis()}_$safeBaseName").apply {
-                    writeBytes(cleanBytes)
-                }
-                fileHashes.add(fHash)
-
-                val mediaType = fileItem.mimeType.toMediaTypeOrNull() ?: "application/octet-stream".toMediaTypeOrNull()
-                evidenceParts.add(
-                    MultipartBody.Part.createFormData(
-                        "files",
-                        safeBaseName,
-                        tempFile.asRequestBody(mediaType)
-                    )
-                )
-            }
-        }
-
-        onStatus("4. Đang tính mã băm toán học H và làm mù m*...")
-        val h = RsaBlindClient.computePayloadHash(
-            category = category,
-            encryptedTitle = encTitleHex,
-            encryptedDescription = encDescHex,
-            caseToken = caseToken,
-            casePublicKeyHex = casePubKeyHex,
-            evidenceFileHashes = fileHashes,
-            n = n
-        )
-
-        val blinding = RsaBlindClient.blindMessage(h, e, n)
-        val mStarHex = blinding.mStar.toString(16)
-
-        onStatus("5. Gửi m* lên Ban Thanh tra xin chữ ký mù...")
-        val blindResp = NetworkClient.identifiedApi.requestBlindSign(
-            bearerToken = "Bearer $token",
-            req = BlindSignRequest(blindedHash = mStarHex)
-        )
-        if (!blindResp.isSuccessful || blindResp.body() == null) {
-            onStatus("Lỗi xin chữ ký mù: Quota tuần đã hết hoặc từ chối.")
-            return@withContext
-        }
-        val rawSig = blindResp.body()!!.blindSignature.removePrefix("0x").removePrefix("0X")
-        val sStar = BigInteger(rawSig, 16)
-
-        onStatus("6. Tự bóc mù thu hồi chữ ký s = (s* * r^-1) mod N...")
-        val s = RsaBlindClient.unblindSignature(sStar, blinding.r, n)
-        val sHex = s.toString(16)
-
-        // Lưu vào Secure Vault SQLCipher
-        val vault = SecureVaultDatabase(context)
-        val nowStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
-        vault.saveCase(
-            passphrase = "VAULT_MASTER_KEY_SQLCIPHER",
-            item = SecureVaultDatabase.VaultCaseItem(
-                caseToken = caseToken,
-                category = category,
-                title = title,
-                casePrivateKeyHex = casePrivKeyHex,
-                casePublicKeyHex = casePubKeyHex,
-                unblindedSignature = sHex,
-                status = "SUBMITTED",
-                createdAt = nowStr
-            )
-        )
-
-        onStatus("7. Đang nộp ẩn danh (Zero-Knowledge) lên máy chủ...")
-        val textType = "text/plain".toMediaTypeOrNull()
-
-        val submitResp = NetworkClient.anonymousApi.submitCase(
-            category = category.toRequestBody(textType),
-            encryptedTitle = encTitleHex.toRequestBody(textType),
-            encryptedDescription = encDescHex.toRequestBody(textType),
-            payloadEphemeralPub = encPayload.ephemeralPublicKeyHex.toRequestBody(textType),
-            payloadIv = encPayload.ivHex.toRequestBody(textType),
-            payloadAuthTag = encPayload.authTagHex.toRequestBody(textType),
-            caseToken = caseToken.toRequestBody(textType),
-            casePublicKey = casePubKeyHex.toRequestBody(textType),
-            unblindedSignature = sHex.toRequestBody(textType),
-            files = evidenceParts
-        )
-
-        if (submitResp.isSuccessful) {
-            onStatus("✅ Nộp hồ sơ tố giác ẩn danh thành công! Token: $caseToken")
-            withContext(Dispatchers.Main) {
-                onSuccess(caseToken)
-            }
-        } else {
-            onStatus("Lỗi nộp hồ sơ ẩn danh: ${submitResp.errorBody()?.string()}")
-        }
-    } catch (e: Exception) {
-        onStatus("Lỗi trong quá trình xử lý: ${e.localizedMessage}")
     }
 }

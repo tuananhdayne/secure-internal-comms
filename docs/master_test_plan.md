@@ -250,11 +250,11 @@ graph TD
 
 - [ ] **Step 4.2: Kiểm toán Cơ Chế Bảo Mật Phần Cứng & Mobile Hardening**
   - **Kiểm tra Chống chụp màn hình (`FLAG_SECURE`):**
-    - Xác minh trong `MainActivity.kt` có lệnh:
+    - Xác minh trong `MainActivity.kt` có lệnh (chỉ bật ở bản release — `if (!BuildConfig.DEBUG)`):
       ```kotlin
       window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
       ```
-    - Chạy lệnh ADB chụp màn hình trên máy ảo Pixel 8:
+    - **Cài bản release** (bản debug cố ý cho phép chụp màn hình để làm tài liệu), rồi chạy lệnh ADB chụp màn hình trên máy ảo Pixel 8:
       ```bash
       adb -s emulator-5554 exec-out screencap -p > /tmp/test_screen.png
       ```

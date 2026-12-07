@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Optional
 from sqlalchemy import String, Text, Integer, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -65,7 +65,11 @@ class CaseMessage(Base):
     nonce_iv: Mapped[str] = mapped_column(String(24), nullable=False)
     encrypted_message: Mapped[str] = mapped_column(Text, nullable=False)
     auth_tag: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Người tố giác: ECDSA (khóa hồ sơ) trên encrypted_message.
+    # Thanh tra: ECDSA (khóa EC Ban Thanh tra) trên officer_signed_bytes(...) — app kiểm tra trước khi hiển thị.
     digital_signature: Mapped[str] = mapped_column(Text, nullable=False)
+    # Chỉ tin nhắn Thanh tra: bản sao mã hóa tới khóa Ban Thanh tra ("ENC:...") để xem lại lịch sử.
+    officer_copy: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     # Relationship

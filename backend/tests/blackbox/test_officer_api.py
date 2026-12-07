@@ -1,3 +1,5 @@
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 import pytest
 from datetime import datetime, timezone
 from fastapi import FastAPI
@@ -74,7 +76,8 @@ def setup_module(module):
         payload_iv=payload["iv"],
         payload_auth_tag=payload["auth_tag"],
         unblinded_signature="0x123456",
-        case_public_key="04" + "b" * 128,
+        case_public_key=ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint).hex(),
         status="PENDING",
         created_bucket=datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
     )
@@ -140,13 +143,15 @@ def test_officer_update_status_and_reply():
     reply_resp = client.post(
         f"/api/v1/officer/cases/{test_case_id}/reply",
         headers={"Authorization": f"Bearer {officer_token}"},
-        json={
-            "ephemeral_pub_key": "04" + "f" * 128,
-            "nonce_iv": "1" * 24,
-            "encrypted_message": "enc_reply_hex",
-            "auth_tag": "2" * 32,
-            "digital_signature": "sig_hex"
-        }
+        json={"message": "Đề nghị bổ sung chứng cứ"}
     )
     assert reply_resp.status_code == 201
     assert reply_resp.json()["sender_type"] == "COMPLIANCE_OFFICER"
+    # Không còn nhận bản mã / "chữ ký" tùy ý từ client
+    legacy = client.post(
+        f"/api/v1/officer/cases/{test_case_id}/reply",
+        headers={"Authorization": f"Bearer {officer_token}"},
+        json={"ephemeral_pub_key": "04" + "f" * 128, "nonce_iv": "1" * 24, "encrypted_message": "x",
+              "auth_tag": "2" * 32, "digital_signature": "sig_hex"},
+    )
+    assert legacy.status_code == 422

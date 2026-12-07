@@ -133,4 +133,4 @@ Kiến trúc mật mã của hệ thống kết hợp hài hòa giữa:
 1. **Chữ ký mù RSA Chaum:** Bảo đảm tính vô danh (Anonymity) và tính xác thực (Authenticity).
 2. **ECIES SECP256R1 + AES-256-GCM:** Bảo đảm tính bí mật (Confidentiality) và toàn vẹn (Integrity).
 3. **Cơ chế Time-Bucketing & Quota No-Timestamp:** Triệt tiêu hoàn toàn tấn công tương quan thời gian (Timing Correlation Resistance).
-4. **Mobile Hardening (FLAG_SECURE, Dynamic Watermark, Panic PIN):** Bảo vệ an toàn tuyệt đối cho người tố giác tại thiết bị đầu cuối.
+4. **Mobile Hardening (FLAG_SECURE ở bản phát hành, Dynamic Watermark, Panic PIN):** Bảo vệ an toàn tuyệt đối cho người tố giác tại thiết bị đầu cuối.

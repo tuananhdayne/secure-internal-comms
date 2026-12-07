@@ -22,8 +22,9 @@ import com.atbm.app.ui.theme.BgDark
  * Main Activity của ứng dụng ATBM Secure Communications & Whistleblower Engine.
  * 
  * NGUYÊN TẮC BẢO MẬT & HARDENING:
- * 1. Bật FLAG_SECURE ở cấp Window: Ngăn chặn Android chụp ảnh màn hình, quay video màn hình
- *    hoặc lưu thumbnail trong Task Switcher gần đây.
+ * 1. Bật FLAG_SECURE ở cấp Window (CHỈ bản release): Ngăn chặn Android chụp ảnh màn hình, quay video
+ *    màn hình hoặc lưu thumbnail trong Task Switcher gần đây. Bản debug không bật để chụp ảnh app
+ *    phục vụ tài liệu / kiểm thử.
  * 2. Tắt Autofill cho toàn bộ cửa sổ: dịch vụ tự điền / quản lý mật khẩu của hệ thống (vd. ColorOS
  *    "Lưu mật khẩu này?") không được đọc nội dung các ô nhập — gồm cả nội dung tố giác.
  * 3. Quản lý trạng thái chuyển đổi màn hình type-safe trong Jetpack Compose.
@@ -33,11 +34,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // CHỐNG CHỤP / QUAY MÀN HÌNH (ANTI-SCREENSHOT HARDENING)
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE
-        )
+        // CHỐNG CHỤP / QUAY MÀN HÌNH (ANTI-SCREENSHOT HARDENING) — chỉ bản release
+        if (!BuildConfig.DEBUG) {
+            window.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE
+            )
+        }
 
         // KHÔNG CHO DỊCH VỤ TỰ ĐIỀN ĐỌC Ô NHẬP (tài khoản, nội dung tố giác, tin nhắn)
         window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS

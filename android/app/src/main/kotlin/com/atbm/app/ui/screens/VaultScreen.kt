@@ -516,7 +516,7 @@ fun VaultScreen(
                     text = {
                         Column {
                             Text(
-                                "Dùng khi bạn cần xóa ngay mọi dấu vết tố giác trên điện thoại này. Toàn bộ tố giác đã lưu sẽ bị xóa vĩnh viễn và không thể khôi phục.\n\nNhập mã khẩn cấp để xác nhận.",
+                                "Dùng khi bạn cần xóa ngay mọi dấu vết tố giác của tài khoản này trên điện thoại. Toàn bộ tố giác của tài khoản này đã lưu trên máy sẽ bị xóa vĩnh viễn và không thể khôi phục. Tài khoản khác trên máy không bị ảnh hưởng.\n\nNhập mã khẩn cấp để xác nhận.",
                                 fontSize = 12.sp,
                                 color = TextSecondary
                             )

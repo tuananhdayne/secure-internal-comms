@@ -11,7 +11,7 @@ Hệ thống phân chia 2 nhóm endpoints rõ rệt:
 
 1. **Nhóm Endpoints Định Danh (Cụm 1 & Quản trị):**
    - Yêu cầu Header: `Authorization: Bearer <JWT_ACCESS_TOKEN>`.
-   - Phân quyền theo vai trò (`role`): `EMPLOYEE`, `COMPLIANCE_OFFICER`, `BOARD_OF_DIRECTORS`, `SYSTEM_ADMIN`.
+   - Phân quyền theo vai trò (`role`): `EMPLOYEE`, `COMPLIANCE_OFFICER`, `BOARD_DIRECTOR`, `SYSTEM_ADMIN` (tên cũ `BOARD_OF_DIRECTORS` vẫn được chấp nhận). Bảng quyền đầy đủ: [`user-manual.md` mục 0](user-manual.md#0-vai-trò-và-quyền-hạn).
 2. **Nhóm Endpoints Ẩn Danh (Cụm 2 - Zero-Knowledge):**
    - Tuyệt đối **KHÔNG** yêu cầu Header `Authorization`.
    - Hệ thống tự động tẩy sạch các Header nhạy cảm (`X-Forwarded-For`, `Client-IP`) thông qua middleware `sanitize_anonymous_request_middleware`.

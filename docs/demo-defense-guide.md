@@ -139,7 +139,7 @@ tẩy sạch"*.
 4. *(Nếu đang dùng bản `apk-demo`)* thử chụp màn hình → hệ thống báo không chụp được / ảnh đen.
 
 #### Bước 2 — Gửi tố giác ẩn danh (app, 3 bước)
-1. Bấm nút **Gửi tố giác** (góc dưới phải).
+1. Mở tab **Góp ý** ở cuối màn hình.
 2. **Nội dung:** chọn vấn đề (vd. *Tham nhũng tài chính*), nhập tiêu đề, mô tả; bấm **Ảnh/Video** để đính kèm ảnh
    (chọn được cả video), **Ghi âm** hoặc **Tài liệu**. Chỉ vào dòng: *"Thông tin vị trí, thiết bị và tên tệp… sẽ
    được tự động xóa trước khi gửi."* → **Tiếp tục**.
@@ -179,7 +179,7 @@ tẩy sạch"*.
 **Nhật ký thao tác** (vừa thấy các thao tác *xem hồ sơ, đổi trạng thái, phản hồi* của `TT001`).
 
 #### Bước 7 — Xóa khẩn cấp (app)
-1. Trong **Tố giác của tôi**: biểu tượng **chìa khóa** để đổi mã khẩn cấp (mặc định `999999`); biểu tượng **thùng rác
+1. Trong **Tố giác của tôi**: biểu tượng **\*\*\*** (Đặt mã khẩn cấp) để đổi mã khẩn cấp (mặc định `999999`); biểu tượng **thùng rác
    đỏ** để xóa.
 2. Bấm thùng rác → nhập `999999` → **Xóa dữ liệu** → app về màn đăng nhập; đăng nhập lại `NV001`, mở
    *Tố giác của tôi*: *"Bạn chưa gửi tố giác nào"*. Kho của tài khoản khác trên máy không bị ảnh hưởng.

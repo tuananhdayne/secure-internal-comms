@@ -184,7 +184,10 @@ fun AppNavigationRoot() {
             ChangePasswordScreen(
                 token = userToken,
                 forced = s.forced,
-                onDone = { currentScreen = Screen.Newsfeed(userToken, userRole, userEmpCode) },
+                onDone = { newToken ->
+                    userToken = newToken
+                    currentScreen = Screen.Newsfeed(newToken, userRole, userEmpCode)
+                },
                 onCancel = {
                     if (s.forced) {
                         com.atbm.app.data.db.VaultOwner.clear()

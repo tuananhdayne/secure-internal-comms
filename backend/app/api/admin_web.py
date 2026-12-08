@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.config import settings
 from app.core.constants import CaseStatus, Role
 from app.core.permissions import PRIVILEGED_ROLES, WEB_ASSIGNABLE_ROLES, Perm, has_permission
-from app.core.security import create_access_token, decode_access_token, get_password_hash, verify_password
+from app.core.security import create_access_token, decode_access_token, get_password_hash, token_is_current, verify_password
 from app.db.session import get_db
 from app.models.anonymous import CaseEvidence, WhistleCase
 from app.models.chat import Attachment
@@ -111,6 +111,8 @@ def _session_user(request: Request, db: Session) -> Optional[User]:
     user = db.query(User).filter(User.id == user_id).first()
     if not user or not user.is_active or not has_permission(user.role, Perm.WEB_PORTAL):
         return None
+    if not token_is_current(payload, user.token_version):
+        return None  # đã đổi mật khẩu sau khi cấp cookie này
     return user
 
 
@@ -203,15 +205,19 @@ def login_submit(
     audit(db, user, Action.WEB_LOGIN)
 
     response = _redirect("/admin/password" if user.must_change_password else _home_url(user))
+    _set_session_cookie(response, request, user)
+    return response
+
+
+def _set_session_cookie(response, request: Request, user: User) -> None:
     response.set_cookie(
         key=COOKIE_NAME,
-        value=create_access_token(subject=str(user.id), role=user.role),
+        value=create_access_token(subject=str(user.id), role=user.role, version=user.token_version),
         httponly=True,
         secure=request.url.scheme == "https",  # chỉ gửi qua TLS khi chạy run_https.py
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,  # khớp thời hạn JWT
         samesite="lax",
     )
-    return response
 
 
 @router.get("/password", response_class=HTMLResponse)
@@ -241,7 +247,10 @@ def password_submit(
             passwords.change_password(db, user, current_password, new_password)
         except HTTPException as rejected:
             error = rejected.detail
-    return _render(request, "password.html", current_user=user, error=error, done=error is None)
+    response = _render(request, "password.html", current_user=user, error=error, done=error is None)
+    if error is None:
+        _set_session_cookie(response, request, user)  # cookie cũ đã mất hiệu lực sau khi đổi mật khẩu
+    return response
 
 
 @router.get("/logout")

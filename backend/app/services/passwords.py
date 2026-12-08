@@ -45,5 +45,6 @@ def change_password(db: Session, user: User, current_password: str, new_password
         raise HTTPException(status.HTTP_400_BAD_REQUEST, error)
     user.password_hash = get_password_hash(new_password)
     user.must_change_password = False
+    user.token_version = (user.token_version or 0) + 1  # đăng xuất mọi phiên cũ
     db.commit()
     logger.info("Password changed")

@@ -113,15 +113,21 @@ object CaseNotificationManager {
                     val statusChanged = (detail.status != c.status)
                     val hasNewMessages = (serverMsgCount > c.lastMessageCount)
 
+                    // Máy chủ vừa nhận hồ sơ (SUBMITTED -> PENDING) chưa phải là phản hồi của Ban Thanh tra:
+                    // chỉ đồng bộ trạng thái, không bật nhãn "Có cập nhật mới" và không thông báo.
+                    val justReceived = c.status.isNullOrBlank() || c.status == "SUBMITTED"
+                    val officerUpdate = hasNewMessages ||
+                        (statusChanged && !(justReceived && detail.status == "PENDING"))
+
                     if (statusChanged || hasNewMessages) {
                         vault.updateCaseSync(
                             caseToken = c.caseToken,
                             newStatus = detail.status,
                             newMessageCount = serverMsgCount,
-                            hasNewUpdate = true
+                            hasNewUpdate = officerUpdate
                         )
 
-                        anyUpdate = true
+                        if (officerUpdate) anyUpdate = true
                     }
                 }
             } catch (_: Exception) {

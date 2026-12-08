@@ -21,7 +21,7 @@ import org.json.JSONObject
 fun ChangePasswordScreen(
     token: String,
     forced: Boolean,
-    onDone: () -> Unit,
+    onDone: (newToken: String) -> Unit,
     onCancel: () -> Unit
 ) {
     var current by remember { mutableStateOf("") }
@@ -57,7 +57,8 @@ fun ChangePasswordScreen(
                         val response = NetworkClient.commsApi.changePassword(
                             "Bearer $token", ChangePasswordRequest(current, newPassword)
                         )
-                        if (response.isSuccessful) onDone()
+                        val newToken = response.body()?.accessToken
+                        if (response.isSuccessful && newToken != null) onDone(newToken)
                         else message = serverMessage(response.errorBody()?.string())
                     } catch (e: Exception) {
                         message = DisplayText.networkError(e)

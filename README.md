@@ -195,7 +195,7 @@ cd .. && ./dev.sh certs && ./dev.sh run-https     # https://localhost:8443
 | :--- | :---: | :---: | :--- |
 | **Cán bộ Thanh tra (`COMPLIANCE_OFFICER`)** | `TT001` | `officer123` | Nắm giữ **Officer Private Key**, có thẩm quyền giải mã hồ sơ tố giác tại `/admin/cases`, cập nhật tiến độ và trao đổi E2EE Chat. |
 | **Quản trị viên (`SYSTEM_ADMIN`)** | `AD001` | `admin123` | Quản lý nhân sự (`/admin/users`) và truyền thông (`/admin/posts`). **Bị chặn tuyệt đối quyền giải mã hồ sơ tố giác**. |
-| **Ban Giám đốc (`BOARD_DIRECTOR`)** | `GD001` | `director123` | Đăng tải chính sách bảo mật và thông cáo chính thức trên bảng tin nội bộ. |
+| **Ban Giám đốc (`BOARD_DIRECTOR`)** | `GD001` | `director123` | Web: thống kê tố giác (không xem nội dung), nhật ký thao tác. App: đăng/ghim thông báo cho mọi phòng ban, yêu cầu xác nhận đã đọc, cùng Thanh tra duyệt mở danh tính nội dung ẩn danh bị báo cáo. |
 | **Nhân viên (`EMPLOYEE`)** | `NV001` / `NV002` | `employee123` | Đọc bảng tin có Watermark, xin cấp chữ ký mù và gửi hồ sơ tố giác ẩn danh từ Mobile App. |
 
 ---

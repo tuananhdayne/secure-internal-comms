@@ -74,8 +74,9 @@ Nhấn nút **Gửi tố giác** ở góc dưới bên phải màn hình bảng 
 > Mỗi nhân viên được gửi tối đa **5 tố giác mỗi tuần**.
 
 ### 1.4. Theo dõi tố giác & trao đổi với Ban Thanh tra
-- Mở bằng biểu tượng **hộp lưu trữ** trên thanh tiêu đề bảng tin, hoặc nút
-  **Theo dõi tố giác đã gửi** ở màn hình đăng nhập (không cần đăng nhập).
+- Đăng nhập, rồi mở bằng biểu tượng **hộp lưu trữ** trên thanh tiêu đề bảng tin.
+- Mỗi tài khoản chỉ thấy **tố giác của chính mình**: trên máy dùng chung, người khác đăng nhập bằng tài khoản
+  của họ sẽ không thấy tố giác của bạn. Máy chủ và Ban Thanh tra vẫn **không biết** tố giác nào của tài khoản nào.
 - Mỗi tố giác có một **mã ngắn** (ví dụ `#984047`) — Ban Thanh tra nhìn thấy cùng mã này.
 - Trạng thái: **Đã gửi** → **Chờ tiếp nhận** → **Đang xử lý** → **Đã xử lý xong** / **Không chấp nhận**.
 - Khi Ban Thanh tra phản hồi hoặc đổi trạng thái, bảng tin hiện thông báo
@@ -86,15 +87,15 @@ Nhấn nút **Gửi tố giác** ở góc dưới bên phải màn hình bảng 
 - Nhấn vào tố giác để đọc tin nhắn và gửi thêm thông tin. Danh tính của bạn vẫn được giữ kín.
 
 > [!IMPORTANT]
-> Tố giác chỉ được lưu trên **chính điện thoại đã gửi**. Nếu gỡ ứng dụng hoặc đổi máy,
-> bạn sẽ không theo dõi được các tố giác cũ.
+> Tố giác chỉ được lưu trên **chính điện thoại đã gửi**, trong kho riêng của tài khoản đã gửi. Nếu gỡ ứng dụng
+> hoặc đổi máy, bạn sẽ không theo dõi được các tố giác cũ. Nên gửi tố giác từ **điện thoại cá nhân**.
 
 ### 1.5. Xóa nhanh dữ liệu trên máy
 Dùng khi bạn cần xóa ngay mọi dấu vết tố giác trên điện thoại (ví dụ: bị ép buộc mở máy).
 1. Trong **Tố giác của tôi**, nhấn biểu tượng **thùng rác đỏ** ở góc trên.
 2. Nhập **mã khẩn cấp**. Mã mặc định là `999999` — **hãy đổi ngay** bằng biểu tượng **chìa khóa/mật khẩu**
-   cạnh nút xóa: nhập mã hiện tại, rồi mã mới 6–8 chữ số mà chỉ bạn biết.
-3. Nhấn **Xóa dữ liệu**. Toàn bộ tố giác đã lưu trên máy bị xóa vĩnh viễn, ứng dụng quay về
+   cạnh nút xóa: nhập mã hiện tại, rồi mã mới 6–8 chữ số mà chỉ bạn biết. Mỗi tài khoản có mã khẩn cấp riêng.
+3. Nhấn **Xóa dữ liệu**. Toàn bộ tố giác của tài khoản bạn trên máy bị xóa vĩnh viễn, ứng dụng quay về
    màn hình đăng nhập, các thông báo đang hiện cũng được gỡ. Thao tác **không thể khôi phục**.
 
 ---

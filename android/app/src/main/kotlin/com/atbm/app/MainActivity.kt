@@ -124,18 +124,19 @@ fun AppNavigationRoot() {
     var userRole by rememberSaveable { mutableStateOf("") }
     var userEmpCode by rememberSaveable { mutableStateOf("") }
 
+    // Kho tố giác gắn với tài khoản đang đăng nhập (cả khi phiên được khôi phục sau khi app bị đóng nền)
+    com.atbm.app.data.db.VaultOwner.set(userEmpCode)
+
     when (val s = currentScreen) {
         is Screen.Login -> {
             LoginScreen(
                 onLoginSuccess = { token, role, empCode, mustChangePassword ->
+                    com.atbm.app.data.db.VaultOwner.set(empCode)
                     userToken = token
                     userRole = role
                     userEmpCode = empCode
                     currentScreen = if (mustChangePassword) Screen.ChangePassword(forced = true)
                     else Screen.Newsfeed(token, role, empCode)
-                },
-                onDirectAnonymousAccess = {
-                    currentScreen = Screen.Vault
                 }
             )
         }
@@ -158,6 +159,7 @@ fun AppNavigationRoot() {
                     currentScreen = Screen.ChangePassword(forced = false)
                 },
                 onLogout = {
+                    com.atbm.app.data.db.VaultOwner.clear()
                     userToken = ""
                     userRole = ""
                     userEmpCode = ""
@@ -185,6 +187,7 @@ fun AppNavigationRoot() {
                 onDone = { currentScreen = Screen.Newsfeed(userToken, userRole, userEmpCode) },
                 onCancel = {
                     if (s.forced) {
+                        com.atbm.app.data.db.VaultOwner.clear()
                         userToken = ""
                         userRole = ""
                         userEmpCode = ""
@@ -234,6 +237,7 @@ fun AppNavigationRoot() {
                 },
                 onPanicWiped = {
                     // Khi kích hoạt Panic PIN: Xóa sạch phiên và chuyển về màn hình đăng nhập
+                    com.atbm.app.data.db.VaultOwner.clear()
                     userToken = ""
                     userRole = ""
                     userEmpCode = ""

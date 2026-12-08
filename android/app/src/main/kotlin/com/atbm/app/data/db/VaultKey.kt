@@ -12,53 +12,57 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Khóa mở kho dữ liệu (SQLCipher) RIÊNG CHO TỪNG THIẾT BỊ.
+ * Khóa mở kho tố giác (SQLCipher) — RIÊNG CHO TỪNG TÀI KHOẢN trên từng thiết bị.
  *
- * - Passphrase = 32 byte ngẫu nhiên (SecureRandom), sinh một lần cho mỗi cài đặt.
+ * - Mỗi kho (xác định bởi [VaultOwner.id]) có passphrase 32 byte ngẫu nhiên (SecureRandom) riêng.
  * - Passphrase được bọc bằng khóa AES-256-GCM nằm trong Android Keystore (không trích xuất được
- *   khỏi phần cứng bảo mật); chỉ bản đã bọc + IV được lưu trong SharedPreferences.
- * - [destroy] xóa cả khóa Keystore lẫn bản bọc → dữ liệu kho không thể giải mã dù còn bản sao file
- *   (crypto-shredding, dùng cho chức năng xóa nhanh dữ liệu).
- *
- * Thay cho passphrase cố định "VAULT_MASTER_KEY_SQLCIPHER" trước đây (giống nhau trên mọi máy).
+ *   khỏi phần cứng bảo mật); chỉ bản đã bọc + IV được lưu trong SharedPreferences, theo mã kho.
+ * - [destroy] xóa khóa của MỘT kho → kho đó không thể giải mã dù còn bản sao file (crypto-shredding,
+ *   dùng cho chức năng xóa nhanh dữ liệu). [destroyAll] xóa mọi khóa kho trên máy.
  */
 object VaultKey {
-    /** Passphrase cố định của các bản cài cũ — CHỈ dùng để chuyển đổi dữ liệu cũ sang khóa mới. */
-    internal const val LEGACY_PASSPHRASE = "VAULT_MASTER_KEY_SQLCIPHER"
-
     private const val KEYSTORE = "AndroidKeyStore"
     private const val KEK_ALIAS = "atbm_vault_kek"
     private const val PREFS = "atbm_vault_key"
-    private const val PREF_WRAPPED = "wrapped"
-    private const val PREF_IV = "iv"
     private const val GCM_TAG_BITS = 128
 
-    @Volatile private var cached: String? = null
+    private val cache = mutableMapOf<String, String>()
 
-    /** true nếu thiết bị đã có khóa kho riêng (đã chuyển đổi hoặc cài mới). */
-    fun exists(context: Context): Boolean =
-        prefs(context).contains(PREF_WRAPPED) && keyStore().containsAlias(KEK_ALIAS)
+    private fun wrappedKey(ownerId: String) = "wrapped_$ownerId"
+    private fun ivKey(ownerId: String) = "iv_$ownerId"
 
-    /** Lấy passphrase hiện có, hoặc sinh mới nếu chưa có. */
+    /** Lấy passphrase của kho [ownerId], hoặc sinh mới nếu kho chưa có khóa. */
     @Synchronized
-    fun passphrase(context: Context): String {
-        cached?.let { return it }
+    fun passphrase(context: Context, ownerId: String): String {
+        cache[ownerId]?.let { return it }
         val p = prefs(context)
-        val wrapped = p.getString(PREF_WRAPPED, null)
-        val iv = p.getString(PREF_IV, null)
+        val wrapped = p.getString(wrappedKey(ownerId), null)
+        val iv = p.getString(ivKey(ownerId), null)
         val value = if (wrapped != null && iv != null && keyStore().containsAlias(KEK_ALIAS)) {
             unwrap(Base64.decode(wrapped, Base64.NO_WRAP), Base64.decode(iv, Base64.NO_WRAP))
         } else {
-            create(context)
+            create(context, ownerId)
         }
-        cached = value
+        cache[ownerId] = value
         return value
     }
 
-    /** Xóa vĩnh viễn khóa kho (khóa Keystore + bản bọc). */
+    /** true nếu kho [ownerId] đã có khóa (dùng được). */
     @Synchronized
-    fun destroy(context: Context) {
-        cached = null
+    fun exists(context: Context, ownerId: String): Boolean =
+        prefs(context).contains(wrappedKey(ownerId)) && keyStore().containsAlias(KEK_ALIAS)
+
+    /** Xóa vĩnh viễn khóa của một kho. Các kho của tài khoản khác không bị ảnh hưởng. */
+    @Synchronized
+    fun destroy(context: Context, ownerId: String) {
+        cache.remove(ownerId)
+        prefs(context).edit().remove(wrappedKey(ownerId)).remove(ivKey(ownerId)).commit()
+    }
+
+    /** Xóa vĩnh viễn mọi khóa kho trên máy (khóa Keystore + mọi bản bọc). */
+    @Synchronized
+    fun destroyAll(context: Context) {
+        cache.clear()
         prefs(context).edit().clear().commit()
         try {
             keyStore().deleteEntry(KEK_ALIAS)
@@ -66,16 +70,15 @@ object VaultKey {
         }
     }
 
-    private fun create(context: Context): String {
+    private fun create(context: Context, ownerId: String): String {
         val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val passphrase = raw.joinToString("") { "%02x".format(it) }
         raw.fill(0)
-        val kek = generateKek()
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, kek) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, kek()) }
         val wrapped = cipher.doFinal(passphrase.toByteArray(Charsets.UTF_8))
         prefs(context).edit()
-            .putString(PREF_WRAPPED, Base64.encodeToString(wrapped, Base64.NO_WRAP))
-            .putString(PREF_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString(wrappedKey(ownerId), Base64.encodeToString(wrapped, Base64.NO_WRAP))
+            .putString(ivKey(ownerId), Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .commit()
         return passphrase
     }
@@ -88,9 +91,10 @@ object VaultKey {
         return String(cipher.doFinal(wrapped), Charsets.UTF_8)
     }
 
-    private fun generateKek(): SecretKey {
+    /** Khóa bọc dùng chung cho các kho trên máy: lấy khóa sẵn có, chỉ sinh khi chưa có. */
+    private fun kek(): SecretKey {
         val ks = keyStore()
-        if (ks.containsAlias(KEK_ALIAS)) ks.deleteEntry(KEK_ALIAS)
+        (ks.getKey(KEK_ALIAS, null) as? SecretKey)?.let { return it }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         gen.init(
             KeyGenParameterSpec.Builder(KEK_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)

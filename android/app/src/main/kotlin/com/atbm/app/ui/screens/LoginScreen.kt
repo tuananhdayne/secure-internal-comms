@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
@@ -39,7 +38,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun LoginScreen(
     onLoginSuccess: (token: String, role: String, empCode: String, mustChangePassword: Boolean) -> Unit,
-    onDirectAnonymousAccess: () -> Unit
 ) {
     var employeeCode by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -267,29 +265,7 @@ fun LoginScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            OutlinedButton(
-                onClick = { applyServerAddress(); onDirectAnonymousAccess() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentCyan)
-            ) {
-                Icon(Icons.Outlined.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Theo dõi tố giác đã gửi")
-            }
-            Text(
-                "Xem tiến độ xử lý và trao đổi với Ban Thanh tra mà không cần đăng nhập.",
-                fontSize = 11.sp,
-                color = TextSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 6.dp, start = 8.dp, end = 8.dp)
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             // Cấu hình máy chủ: chỉ bản debug (thử qua Wi-Fi chung). Bản release sau khi deploy ẩn hẳn.
             if (NetworkClient.allowServerEdit) {

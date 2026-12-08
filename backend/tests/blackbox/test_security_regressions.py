@@ -20,6 +20,7 @@ from app.core.security import create_access_token, get_password_hash
 from app.db.session import engine, Base, SessionLocal
 from app.models.anonymous import WhistleCase, CaseEvidence, CaseMessage
 from app.models.identified import Post, User
+from tests.credentials import OFFICER_PW
 
 
 def setup_module(module):
@@ -164,7 +165,7 @@ def _login_web(client: TestClient, code: str, pw: str) -> None:
 
 
 def test_officer_cannot_create_or_delete_posts_via_web(client: TestClient):
-    _login_web(client, "TT001", "officer123")
+    _login_web(client, "TT001", OFFICER_PW)
     title = f"Officer post {time.time_ns()}"
     r = client.post("/admin/posts/create", data={"title": title, "content": "x"}, follow_redirects=False)
     assert r.status_code == 403
@@ -324,7 +325,7 @@ def test_malleated_signature_replay_is_rejected(client: TestClient):
 
 
 def _officer_headers(client: TestClient) -> dict:
-    tok = client.post("/api/v1/auth/login", data={"username": "TT001", "password": "officer123"}).json()["access_token"]
+    tok = client.post("/api/v1/auth/login", data={"username": "TT001", "password": OFFICER_PW}).json()["access_token"]
     return {"Authorization": f"Bearer {tok}"}
 
 

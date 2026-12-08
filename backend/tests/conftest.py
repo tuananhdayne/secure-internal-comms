@@ -20,6 +20,15 @@ os.environ.setdefault("ENABLE_API_DOCS", "true")  # test_main kiểm tra lược
 from app.db.session import Base, SessionLocal, engine  # noqa: E402
 from app.db import seed  # noqa: E402
 
+# Tài khoản mẫu dùng mật khẩu ngẫu nhiên của lần chạy này (tests/credentials.py) thay cho mật khẩu demo
+# viết cứng trong seed. Sửa ngay danh sách trong bộ nhớ nên MỌI lần seed (kể cả test tự dựng lại CSDL) đều áp dụng.
+from tests.credentials import ADMIN_PW, DIRECTOR_PW, EMPLOYEE_PW, OFFICER_PW  # noqa: E402
+
+_SEED_PASSWORDS = {"NV001": EMPLOYEE_PW, "NV002": EMPLOYEE_PW, "TT001": OFFICER_PW,
+                   "GD001": DIRECTOR_PW, "AD001": ADMIN_PW}
+for _user in seed.DEFAULT_USERS:
+    _user["raw_password"] = _SEED_PASSWORDS[_user["employee_code"]]
+
 Base.metadata.create_all(bind=engine)
 with SessionLocal() as _db:
     seed.seed_database(_db)

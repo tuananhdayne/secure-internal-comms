@@ -12,6 +12,7 @@ from app.core.security import get_password_hash, create_access_token
 from app.crypto.key_manager import key_manager
 from app.crypto.ecies import ecies_encrypt
 from app.api.v1.officer import router as officer_router
+from tests.credentials import EMPLOYEE_PW
 
 app = FastAPI()
 app.include_router(officer_router, prefix="/api/v1/officer")
@@ -32,21 +33,21 @@ def setup_module(module):
 
     officer = User(
         employee_code="TT_OFFICER_TEST",
-        password_hash=get_password_hash("pass123"),
+        password_hash=get_password_hash(EMPLOYEE_PW),
         full_name="Lê Thanh Tra Test",
         department="Thanh tra",
         role="COMPLIANCE_OFFICER"
     )
     emp = User(
         employee_code="NV_OFFICER_TEST",
-        password_hash=get_password_hash("pass123"),
+        password_hash=get_password_hash(EMPLOYEE_PW),
         full_name="Nhân viên Test",
         department="Kho",
         role="EMPLOYEE"
     )
     sys_admin = User(
         employee_code="AD_OFFICER_TEST",
-        password_hash=get_password_hash("pass123"),
+        password_hash=get_password_hash(EMPLOYEE_PW),
         full_name="Admin Test",
         department="IT",
         role="SYSTEM_ADMIN"

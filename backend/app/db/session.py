@@ -49,6 +49,7 @@ def get_db() -> Generator[Session, None, None]:
 # Cột được thêm sau khi đã có CSDL triển khai (create_all không tự thêm cột vào bảng có sẵn).
 _ADDED_COLUMNS = (
     ("case_messages", "officer_copy", "TEXT"),
+    ("users", "must_change_password", "BOOLEAN NOT NULL DEFAULT 0"),
 )
 
 

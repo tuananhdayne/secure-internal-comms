@@ -11,7 +11,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import com.atbm.app.data.api.ConversationItem
+import com.atbm.app.ui.screens.ChangePasswordScreen
+import com.atbm.app.ui.screens.ChatListScreen
+import com.atbm.app.ui.screens.ChatScreen
 import com.atbm.app.ui.screens.LoginScreen
+import com.atbm.app.ui.screens.ModerationScreen
 import com.atbm.app.ui.screens.NewsfeedScreen
 import com.atbm.app.ui.screens.VaultScreen
 import com.atbm.app.ui.screens.WhistleblowerScreen
@@ -73,6 +78,10 @@ sealed class Screen {
     data class Newsfeed(val token: String, val role: String, val employeeCode: String) : Screen()
     data class Whistleblower(val token: String) : Screen()
     object Vault : Screen()
+    object ChatList : Screen()
+    data class Chat(val conversation: ConversationItem) : Screen()
+    object Moderation : Screen()
+    data class ChangePassword(val forced: Boolean) : Screen()
 }
 
 /**
@@ -89,6 +98,10 @@ private val ScreenSaver = Saver<Screen, List<String>>(
             is Screen.Newsfeed -> listOf("newsfeed", s.token, s.role, s.employeeCode)
             is Screen.Whistleblower -> listOf("whistleblower", s.token)
             is Screen.Vault -> listOf("vault")
+            // Không lưu nội dung cuộc trò chuyện vào trạng thái phục hồi: quay về danh sách.
+            is Screen.ChatList, is Screen.Chat -> listOf("chats")
+            is Screen.Moderation -> listOf("moderation")
+            is Screen.ChangePassword -> listOf("password", s.forced.toString())
         }
     },
     restore = { v ->
@@ -96,6 +109,9 @@ private val ScreenSaver = Saver<Screen, List<String>>(
             "newsfeed" -> Screen.Newsfeed(v[1], v[2], v[3])
             "whistleblower" -> Screen.Whistleblower(v[1])
             "vault" -> Screen.Vault
+            "chats" -> Screen.ChatList
+            "moderation" -> Screen.Moderation
+            "password" -> Screen.ChangePassword(v[1].toBoolean())
             else -> Screen.Login
         }
     }
@@ -114,12 +130,13 @@ fun AppNavigationRoot() {
     when (val s = currentScreen) {
         is Screen.Login -> {
             LoginScreen(
-                onLoginSuccess = { token, role, empCode ->
+                onLoginSuccess = { token, role, empCode, mustChangePassword ->
                     com.atbm.app.data.db.VaultOwner.set(empCode)
                     userToken = token
                     userRole = role
                     userEmpCode = empCode
-                    currentScreen = Screen.Newsfeed(token, role, empCode)
+                    currentScreen = if (mustChangePassword) Screen.ChangePassword(forced = true)
+                    else Screen.Newsfeed(token, role, empCode)
                 }
             )
         }
@@ -134,6 +151,12 @@ fun AppNavigationRoot() {
                 },
                 onNavigateToVault = {
                     currentScreen = Screen.Vault
+                },
+                onNavigateToChat = {
+                    currentScreen = Screen.ChatList
+                },
+                onChangePassword = {
+                    currentScreen = Screen.ChangePassword(forced = false)
                 },
                 onLogout = {
                     com.atbm.app.data.db.VaultOwner.clear()
@@ -154,6 +177,52 @@ fun AppNavigationRoot() {
                 onSubmissionSuccess = { _ ->
                     currentScreen = Screen.Vault
                 }
+            )
+        }
+
+        is Screen.ChangePassword -> {
+            ChangePasswordScreen(
+                token = userToken,
+                forced = s.forced,
+                onDone = { currentScreen = Screen.Newsfeed(userToken, userRole, userEmpCode) },
+                onCancel = {
+                    if (s.forced) {
+                        com.atbm.app.data.db.VaultOwner.clear()
+                        userToken = ""
+                        userRole = ""
+                        userEmpCode = ""
+                        currentScreen = Screen.Login
+                    } else {
+                        currentScreen = Screen.Newsfeed(userToken, userRole, userEmpCode)
+                    }
+                }
+            )
+        }
+
+        is Screen.ChatList -> {
+            ChatListScreen(
+                token = userToken,
+                role = userRole,
+                onOpenConversation = { currentScreen = Screen.Chat(it) },
+                onOpenModeration = { currentScreen = Screen.Moderation },
+                onNavigateBack = { currentScreen = Screen.Newsfeed(userToken, userRole, userEmpCode) }
+            )
+        }
+
+        is Screen.Chat -> {
+            ChatScreen(
+                token = userToken,
+                employeeCode = userEmpCode,
+                conversation = s.conversation,
+                onNavigateBack = { currentScreen = Screen.ChatList }
+            )
+        }
+
+        is Screen.Moderation -> {
+            ModerationScreen(
+                token = userToken,
+                role = userRole,
+                onNavigateBack = { currentScreen = Screen.ChatList }
             )
         }
 

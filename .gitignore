@@ -81,3 +81,9 @@ danh gia skill
 
 # Log máy chủ
 backend/logs/
+
+# Visual Studio
+.vs/
+
+# Khoa may chu (gom KEK cua chat) - khong bao gio commit
+backend/keys/

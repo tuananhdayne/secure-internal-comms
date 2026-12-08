@@ -19,6 +19,10 @@ class Perm:
     # Ứng dụng di động (luồng định danh)
     APP_ACCESS = "app.access"              # đăng nhập app, đọc bảng tin
     FEED_COMMENT = "feed.comment"          # bình luận bài viết
+    FEED_POST = "feed.post"                # đăng bài lên bảng tin (kể cả ẩn danh)
+    FEED_PIN = "feed.pin"                  # ghim bài
+    CHAT = "chat.use"                      # trò chuyện riêng và nhóm
+    IDENTITY_APPROVE = "identity.approve"  # đồng ý mở danh tính nội dung ẩn danh bị báo cáo
     WHISTLE_SUBMIT = "whistle.submit"      # xin chữ ký mù để gửi tố giác ẩn danh
     # Cổng web
     WEB_PORTAL = "web.portal"              # đăng nhập cổng web
@@ -30,16 +34,22 @@ class Perm:
 
 
 ROLE_PERMISSIONS: Dict[str, FrozenSet[str]] = {
-    Role.EMPLOYEE: frozenset({Perm.APP_ACCESS, Perm.FEED_COMMENT, Perm.WHISTLE_SUBMIT}),
+    Role.EMPLOYEE: frozenset({
+        Perm.APP_ACCESS, Perm.FEED_COMMENT, Perm.FEED_POST, Perm.CHAT, Perm.WHISTLE_SUBMIT,
+    }),
     Role.BOARD_DIRECTOR: frozenset({
         Perm.APP_ACCESS, Perm.FEED_COMMENT, Perm.WHISTLE_SUBMIT,
         Perm.WEB_PORTAL, Perm.CASE_STATS, Perm.AUDIT_VIEW,
+        Perm.FEED_POST, Perm.FEED_PIN, Perm.CHAT, Perm.IDENTITY_APPROVE,
     }),
     Role.COMPLIANCE_OFFICER: frozenset({
         Perm.APP_ACCESS, Perm.FEED_COMMENT, Perm.WHISTLE_SUBMIT,
         Perm.WEB_PORTAL, Perm.CASE_MANAGE, Perm.CASE_STATS,
+        Perm.FEED_POST, Perm.CHAT, Perm.IDENTITY_APPROVE,
     }),
-    Role.SYSTEM_ADMIN: frozenset({Perm.WEB_PORTAL, Perm.POST_MANAGE, Perm.USER_MANAGE}),
+    Role.SYSTEM_ADMIN: frozenset({
+        Perm.WEB_PORTAL, Perm.POST_MANAGE, Perm.USER_MANAGE, Perm.FEED_POST, Perm.FEED_PIN,
+    }),
 }
 
 # Vai trò Quản trị viên được phép gán / khóa / mở khóa qua web.

@@ -1,32 +1,39 @@
 package com.atbm.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val BgDark = Color(0xFF0F172A)
-val CardDark = Color(0xFF1E293B)
-val BorderDark = Color(0xFF334155)
-val TextPrimary = Color(0xFFF8FAFC)
-val TextSecondary = Color(0xFF94A3B8)
+// Bảng màu sáng, trùng với giao diện web (frontend/templates/base.html).
+// Giữ tên biến cũ (…Dark) để không phải đổi toàn bộ màn hình.
+val BgDark = Color(0xFFF8FAFC)
+val CardDark = Color(0xFFFFFFFF)
+val BorderDark = Color(0xFFE2E8F0)
+val TextPrimary = Color(0xFF0F172A)
+val TextSecondary = Color(0xFF475569)
 
-val AccentCyan = Color(0xFF7C9BFF)   // màu nhấn — cùng họ với màu chính Web Admin (#2547d0)
-val AccentBlue = Color(0xFF3B5BDB)   // nút chính (chữ trắng, tương phản 5.6:1)
-val AccentGreen = Color(0xFF10B981)
-val AccentRed = Color(0xFFEF4444)
-val AccentAmber = Color(0xFFF59E0B)
+val AccentCyan = Color(0xFF2547D0)
+val AccentBlue = Color(0xFF2547D0)
+val AccentGreen = Color(0xFF059669)
+val AccentRed = Color(0xFFDC2626)
+val AccentAmber = Color(0xFFB45309)
+val MineBubble = Color(0xFFDBEAFE)
 
-private val DarkColorScheme = darkColorScheme(
-    primary = AccentCyan,
-    onPrimary = Color(0xFF0F172A),
-    primaryContainer = Color(0xFF2547D0),
+private val AtbmColorScheme = lightColorScheme(
+    primary = AccentBlue,
+    onPrimary = Color.White,
+    primaryContainer = MineBubble,
     secondary = AccentBlue,
     onSecondary = Color.White,
+    secondaryContainer = MineBubble,
     background = BgDark,
     surface = CardDark,
+    surfaceVariant = Color(0xFFF1F5F9),
     onBackground = TextPrimary,
     onSurface = TextPrimary,
+    onSurfaceVariant = TextSecondary,
+    outline = Color(0xFFCBD5E1),
     error = AccentRed,
     onError = Color.White
 )
@@ -34,7 +41,7 @@ private val DarkColorScheme = darkColorScheme(
 @Composable
 fun AtbmTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = DarkColorScheme,
+        colorScheme = AtbmColorScheme,
         content = content
     )
 }

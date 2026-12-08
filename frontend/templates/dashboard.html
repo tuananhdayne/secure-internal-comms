@@ -51,7 +51,7 @@
                     {% for post in latest_posts %}
                     <tr>
                         <td class="td-title t-strong">{{ post.title }}</td>
-                        <td data-label="Tác giả" class="nowrap">{{ post.author.full_name if post.author else 'Hệ thống' }}</td>
+                        <td data-label="Tác giả" class="nowrap">{{ 'Ẩn danh' if post.is_anonymous else (post.author.full_name if post.author else 'Hệ thống') }}</td>
                         <td data-label="Ngày đăng" class="t-muted nowrap">{{ post.created_at|local_dt }}</td>
                         <td data-label="Ghim" class="t-right">
                             {% if post.is_pinned %}<span class="badge badge-warning">{{ icon('pin', 'icon-sm') }}Đã ghim</span>{% else %}<span class="t-muted">—</span>{% endif %}

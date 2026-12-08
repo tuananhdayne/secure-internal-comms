@@ -3,75 +3,115 @@
 
 {% block title %}Bảng tin · Cổng quản trị nội bộ{% endblock %}
 
+{% block extra_head %}
+<style>
+    /* Bảng tin một cột ở giữa, cuộn dọc */
+    .feed { max-width: 660px; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
+    .post-header { display: flex; align-items: center; gap: .75rem; }
+    .post-meta { flex: 1; min-width: 0; }
+    .post-content { white-space: pre-line; overflow-wrap: anywhere; }
+    .comment { display: flex; gap: .55rem; margin-top: .65rem; }
+    .comment-bubble { background: var(--bg-muted); border-radius: 14px; padding: .45rem .8rem; overflow-wrap: anywhere; }
+    .comment-bubble strong { display: block; font-size: .82rem; }
+    .comment-form { display: flex; align-items: center; gap: .55rem; margin-top: .75rem; }
+    .composer-actions { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; }
+</style>
+{% endblock %}
+
 {% block content %}
 {% set can_manage = can(current_user.role, Perm.POST_MANAGE) %}
-<div class="page-head">
-    <div>
-        <div class="eyebrow">{{ icon('news', 'icon-sm') }} Bảng tin nội bộ</div>
-        <h1 class="page-title">Truyền thông &amp; thông báo</h1>
-        <p class="page-sub">Thông báo, chính sách và tin tức gửi tới ứng dụng của toàn bộ nhân viên.</p>
+<div class="feed">
+    <div class="page-head">
+        <div>
+            <div class="eyebrow">{{ icon('news', 'icon-sm') }} Bảng tin nội bộ</div>
+            <h1 class="page-title">Truyền thông &amp; thông báo</h1>
+        </div>
     </div>
-    {% if can_manage %}
-    <div class="page-actions"><a href="#new-post" class="btn btn-primary">{{ icon('send', 'icon-sm') }}<span>Đăng thông báo</span></a></div>
-    {% endif %}
-</div>
 
-<div class="{{ 'grid-main' if can_manage else '' }}">
+    {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+
+    {% if can_manage %}
     <section class="panel">
-        <div class="panel-head">
-            <div class="panel-title">{{ icon('news') }}<span>Bài viết đã đăng</span><span class="count">{{ posts|length }}</span></div>
-            {% if not can_manage %}<span class="badge badge-neutral">{{ icon('eye', 'icon-sm') }}Chỉ xem</span>{% endif %}
-        </div>
-        <div class="table-wrap">
-            <table class="responsive">
-                <thead><tr><th>Tiêu đề</th><th>Tác giả</th><th>Bình luận</th><th>Ngày đăng</th>{% if can_manage %}<th class="t-right">Thao tác</th>{% endif %}</tr></thead>
-                <tbody>
-                    {% for p in posts %}
-                    <tr>
-                        <td class="td-title">
-                            <div style="display:flex;align-items:flex-start;gap:.5rem;flex-wrap:wrap;">
-                                {% if p.is_pinned %}<span class="badge badge-warning">{{ icon('pin', 'icon-sm') }}Ghim</span>{% endif %}
-                                <span class="t-strong">{{ p.title }}</span>
-                            </div>
-                        </td>
-                        <td data-label="Tác giả" class="nowrap">{{ p.author.full_name if p.author else 'Hệ thống' }}</td>
-                        <td data-label="Bình luận"><span class="badge badge-neutral">{{ icon('message', 'icon-sm') }}{{ p.comments|length }}</span></td>
-                        <td data-label="Ngày đăng" class="t-muted nowrap">{{ p.created_at|local_dt }}</td>
-                        {% if can_manage %}
-                        <td class="td-actions t-right">
-                            <form method="POST" action="/admin/posts/delete/{{ p.id }}" style="display:inline;" onsubmit="return confirm('Xóa bài viết này? Thao tác không thể hoàn tác.');">
-                                <button type="submit" class="btn btn-sm btn-danger-soft" aria-label="Xóa bài viết {{ p.title }}">{{ icon('trash', 'icon-sm') }}<span>Xóa</span></button>
-                            </form>
-                        </td>
-                        {% endif %}
-                    </tr>
-                    {% else %}
-                    <tr><td colspan="5"><div class="empty"><div class="empty-ico">{{ icon('news') }}</div><div class="empty-title">Chưa có bài viết nào</div>Bài đăng sẽ xuất hiện trên bảng tin ứng dụng di động.</div></td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </section>
-
-    {% if can_manage %}
-    <section class="panel" id="new-post">
-        <div class="panel-head"><div class="panel-title">{{ icon('send') }}<span>Đăng bài viết mới</span></div></div>
-        <form method="POST" action="/admin/posts/create" class="panel-body">
+        <form method="POST" action="/admin/posts/create" class="panel-body" enctype="multipart/form-data">
             <div class="form-group">
-                <label class="form-label" for="title">Tiêu đề</label>
-                <input class="form-control" type="text" id="title" name="title" placeholder="VD: Kiểm tra an ninh định kỳ tháng 11" maxlength="200" required>
+                <input class="form-control" type="text" name="title" placeholder="Tiêu đề bài viết" aria-label="Tiêu đề" maxlength="200" required>
             </div>
             <div class="form-group">
-                <label class="form-label" for="content">Nội dung</label>
-                <textarea class="form-control" id="content" name="content" rows="7" placeholder="Nhập nội dung thông báo..." required></textarea>
+                <textarea class="form-control" name="content" rows="3" placeholder="Bạn muốn chia sẻ điều gì?" aria-label="Nội dung" required></textarea>
             </div>
-            <label class="check-row" for="is_pinned">
-                <input type="checkbox" id="is_pinned" name="is_pinned" value="true">
-                <span>Ghim lên đầu bảng tin</span>
-            </label>
-            <button type="submit" class="btn btn-primary btn-block">{{ icon('send', 'icon-sm') }}<span>Đăng thông báo</span></button>
+            <div class="form-group">
+                <label class="form-label">Gửi tới (không chọn = toàn công ty)</label>
+                {% for d in departments %}
+                <label class="check-row"><input type="checkbox" name="departments" value="{{ d }}"><span>{{ d }}</span></label>
+                {% endfor %}
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="files">Tệp đính kèm (tối đa 5 tệp, mỗi tệp 10 MB)</label>
+                <input class="form-control" type="file" id="files" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx,.pptx,.txt">
+            </div>
+            <label class="check-row"><input type="checkbox" name="requires_ack" value="true"><span>Yêu cầu xác nhận đã đọc</span></label>
+            <div class="composer-actions">
+                <label class="check-row"><input type="checkbox" name="is_pinned" value="true"><span>Ghim lên đầu</span></label>
+                <label class="check-row"><input type="checkbox" name="is_anonymous" value="true"><span>Đăng ẩn danh</span></label>
+                <button type="submit" class="btn btn-primary">{{ icon('send', 'icon-sm') }}<span>Đăng bài</span></button>
+            </div>
         </form>
     </section>
     {% endif %}
+
+    {% for p in posts|sort(attribute='is_pinned', reverse=true) %}
+    {% set author_name = 'Ẩn danh' if p.is_anonymous else (p.author.full_name if p.author else 'Hệ thống') %}
+    <article class="panel" id="post-{{ p.id }}">
+        <div class="panel-body">
+            <div class="post-header">
+                <span class="avatar">{{ author_name.split()[-1][:1] }}</span>
+                <div class="post-meta">
+                    <div class="t-strong">{{ author_name }}</div>
+                    <div class="t-muted">{{ p.created_at|local_dt }}</div>
+                </div>
+                {% if p.is_pinned %}<span class="badge badge-warning">{{ icon('pin', 'icon-sm') }}Ghim</span>{% endif %}
+                {% if can_manage %}
+                <form method="POST" action="/admin/posts/delete/{{ p.id }}" onsubmit="return confirm('Xóa bài viết này? Thao tác không thể hoàn tác.');">
+                    <button type="submit" class="btn btn-sm btn-danger-soft" aria-label="Xóa bài viết {{ p.title }}">{{ icon('trash', 'icon-sm') }}<span>Xóa</span></button>
+                </form>
+                {% endif %}
+            </div>
+
+            <h2 style="font-size: 1.05rem; margin: .85rem 0 .35rem;">{{ p.title }}</h2>
+            <div class="post-content">{{ p.content }}</div>
+
+            {% if p.audience_departments %}
+            <div class="t-muted" style="margin-top:.6rem;">Gửi tới: {{ p.audience_departments|join(', ') }}</div>
+            {% endif %}
+            {% for f in files[p.id] %}
+            <div style="margin-top:.4rem;"><a href="/admin/attachments/{{ f.id }}">📎 {{ f.filename }}</a> <span class="t-muted">({{ (f.size / 1024)|round(1) }} KB)</span></div>
+            {% endfor %}
+            {% if p.requires_ack %}
+            <details style="margin-top:.6rem;">
+                <summary>Đã đọc {{ ack[p.id].acknowledged|length }}/{{ ack[p.id].acknowledged|length + ack[p.id].pending|length }}</summary>
+                <div><strong>Đã đọc:</strong> {{ ack[p.id].acknowledged|join(', ') or 'chưa ai' }}</div>
+                <div><strong>Chưa đọc:</strong> {{ ack[p.id].pending|join(', ') or 'không còn' }}</div>
+            </details>
+            {% endif %}
+
+            <div class="t-muted" style="margin-top: .9rem;">{{ p.comments|length }} bình luận</div>
+            {% for c in p.comments|sort(attribute='id') %}
+            {% set commenter = c.author.full_name if c.author else 'Vô danh' %}
+            <div class="comment">
+                <span class="avatar">{{ commenter.split()[-1][:1] }}</span>
+                <div class="comment-bubble"><strong>{{ commenter }}</strong>{{ c.content }}</div>
+            </div>
+            {% endfor %}
+            {% if can_manage %}
+            <form class="comment-form" method="POST" action="/admin/posts/{{ p.id }}/comments">
+                <input class="form-control" type="text" name="content" maxlength="2000" placeholder="Viết bình luận..." aria-label="Viết bình luận" required>
+                <button type="submit" class="btn btn-sm btn-primary">Gửi</button>
+            </form>
+            {% endif %}
+        </div>
+    </article>
+    {% else %}
+    <section class="panel"><div class="empty"><div class="empty-ico">{{ icon('news') }}</div><div class="empty-title">Chưa có bài viết nào</div></div></section>
+    {% endfor %}
 </div>
 {% endblock %}

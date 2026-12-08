@@ -325,7 +325,7 @@ fun VaultScreen(
                                         }
 
                                         Surface(
-                                            color = if (isFromMe) CardDark else Color(0xFF1E3A8A),
+                                            color = if (isFromMe) BgDark else MineBubble,
                                             shape = RoundedCornerShape(8.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()

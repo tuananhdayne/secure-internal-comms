@@ -15,11 +15,11 @@ oauth2_scheme = OAuth2PasswordBearer(
 )
 
 
-def get_current_user(
+def get_authenticated_user(
     token: Optional[str] = Depends(oauth2_scheme),
     db: Session = Depends(get_db)
 ) -> User:
-    """Xác thực JWT Access Token và trả về thông tin User."""
+    """Xác thực JWT, kể cả khi còn phải đổi mật khẩu (chỉ dùng cho /me và đổi mật khẩu)."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Không thể xác thực danh tính. Token không hợp lệ hoặc đã hết hạn.",
@@ -52,6 +52,20 @@ def get_current_user(
             detail="Tài khoản đã bị vô hiệu hóa."
         )
 
+    return user
+
+
+def get_current_user(
+    token: Optional[str] = Depends(oauth2_scheme),
+    db: Session = Depends(get_db)
+) -> User:
+    """Người dùng được phép dùng chức năng: đã đăng nhập và đã đổi mật khẩu khởi tạo."""
+    user = get_authenticated_user(token, db)
+    if user.must_change_password:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn cần đổi mật khẩu trước khi tiếp tục."
+        )
     return user
 
 

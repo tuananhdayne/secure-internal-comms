@@ -26,3 +26,28 @@ window.addEventListener('DOMContentLoaded', () => {
         if (el && el.hidden) el.hidden = false;
     }
 });
+
+// Thông báo kết quả thao tác (toast). Tự ẩn sau 5 giây; rê chuột / focus vào thì giữ lại.
+// Xóa ?ok= khỏi địa chỉ để tải lại trang (F5) không hiện lại thông báo cũ.
+function hideToast() {
+    const toast = document.getElementById('toast');
+    if (!toast) return;
+    toast.classList.add('is-hiding');
+    setTimeout(() => toast.remove(), 260);
+}
+window.addEventListener('DOMContentLoaded', () => {
+    const url = new URL(location.href);
+    if (url.searchParams.has('ok')) {
+        url.searchParams.delete('ok');
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+    const toast = document.getElementById('toast');
+    if (!toast) return;
+    let timer = setTimeout(hideToast, 5000);
+    const pause = () => clearTimeout(timer);
+    const resume = () => { timer = setTimeout(hideToast, 3000); };
+    toast.addEventListener('mouseenter', pause);
+    toast.addEventListener('mouseleave', resume);
+    toast.addEventListener('focusin', pause);
+    toast.addEventListener('focusout', resume);
+});

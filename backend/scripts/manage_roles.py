@@ -24,10 +24,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.constants import Role  # noqa: E402
-from app.core.security import get_password_hash  # noqa: E402
 from app.db.session import Base, SessionLocal, engine  # noqa: E402
 from app.models.identified import User  # noqa: E402
 from app.services.audit import Action, record as audit  # noqa: E402
+from app.services.passwords import set_temporary_password  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("atbm.roles")
@@ -78,8 +78,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "create":
             if db.query(User).filter(User.employee_code == args.code).first():
                 sys.exit(f"Mã {args.code} đã tồn tại")
-            db.add(User(employee_code=args.code, full_name=args.full_name, department=args.department,
-                        role=args.role, password_hash=get_password_hash(_ask_password()), is_active=True))
+            new_user = User(employee_code=args.code, full_name=args.full_name, department=args.department,
+                            role=args.role, password_hash="", is_active=True)
+            # Người chạy lệnh biết mật khẩu -> mật khẩu tạm: bắt đổi lần đầu, hết hạn sau 72 giờ.
+            set_temporary_password(new_user, _ask_password(), revoke_sessions=False)
+            db.add(new_user)
             db.commit()
             log.info("create user=%s role=%s", args.code, args.role)
             audit(db, None, Action.ACCOUNT_CREATE, f"user:{args.code}", f"vai trò {args.role}", actor_code=CLI, actor_role=CLI)
@@ -95,12 +98,15 @@ def main(argv: list[str] | None = None) -> int:
                 log.info("%s user=%s", args.cmd, args.code)
                 action, detail = (Action.USER_UNLOCK if user.is_active else Action.USER_LOCK), "qua máy chủ"
             elif args.cmd == "reset-password":
-                user.password_hash = get_password_hash(_ask_password())
+                # Trước đây không bắt đổi lại: người chạy lệnh biết mật khẩu mãi mãi.
+                set_temporary_password(user, _ask_password())
                 log.info("reset-password user=%s", args.code)
                 action, detail = Action.PASSWORD_RESET, ""
             db.commit()
             audit(db, None, action, f"user:{args.code}", detail, actor_code=CLI, actor_role=CLI)
     print("Đã thực hiện.")
+    if args.cmd in ("create", "reset-password"):
+        print("Mật khẩu vừa đặt là mật khẩu TẠM: người dùng phải đổi ở lần đăng nhập đầu, hết hạn sau 72 giờ.")
     return 0
 
 

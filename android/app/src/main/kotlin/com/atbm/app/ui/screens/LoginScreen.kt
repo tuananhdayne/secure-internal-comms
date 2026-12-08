@@ -117,8 +117,11 @@ fun LoginScreen(
                 if (response.isSuccessful && body != null) {
                     onLoginSuccess(body.accessToken, body.role ?: "EMPLOYEE", employeeCode.trim(), body.mustChangePassword)
                 } else {
+                    val serverDetail = response.errorBody()?.string().orEmpty()
                     errorMessage = when (response.code()) {
                         400, 401 -> "Mã nhân viên hoặc mật khẩu không đúng."
+                        403 if serverDetail.contains("hết hạn") ->
+                            "Mật khẩu tạm đã hết hạn (quá 72 giờ chưa đổi). Vui lòng liên hệ Quản trị viên để được cấp lại."
                         403 -> "Tài khoản này không thể đăng nhập ứng dụng (đã bị khóa hoặc là tài khoản quản trị chỉ dùng trên web). Vui lòng liên hệ Quản trị viên."
                         429 -> "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi ít phút rồi thử lại."
                         in 500..599 -> "Hệ thống đang bận. Vui lòng thử lại sau."

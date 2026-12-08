@@ -27,6 +27,7 @@ import com.atbm.app.data.api.NetworkClient
 import com.atbm.app.data.api.SendMessageRequest
 import com.atbm.app.data.db.SecureVaultDatabase
 import com.atbm.app.domain.crypto.EciesHelper
+import com.atbm.app.ui.components.AppMessages
 import com.atbm.app.ui.components.DisplayText
 import com.atbm.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -396,6 +397,7 @@ fun VaultScreen(
                                                                 serverCaseDetail = updated.body()
                                                             }
                                                             chatInput = ""
+                                                            AppMessages.success("Đã gửi tin nhắn tới Ban Thanh tra.")
                                                         }
                                                     } else {
                                                         withContext(Dispatchers.Main) { chatError = "Gửi tin nhắn không thành công. Vui lòng thử lại." }
@@ -468,7 +470,7 @@ fun VaultScreen(
                                 }
                                 if (codeError == null) {
                                     close()
-                                    android.widget.Toast.makeText(context, "Đã lưu mã khẩn cấp mới.", android.widget.Toast.LENGTH_SHORT).show()
+                                    AppMessages.success("Đã lưu mã khẩn cấp mới.")
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = AccentBlue, contentColor = Color.White)
@@ -493,6 +495,7 @@ fun VaultScreen(
                                     vault.emergencyWipe()
                                     // Gỡ cả thông báo đang hiện, không để lại dấu vết trên thanh thông báo
                                     com.atbm.app.domain.notification.CaseNotificationManager.cancelAll(context)
+                                    AppMessages.clear()
                                     showPanicDialog = false
                                     panicPinInput = ""
                                     onPanicWiped()

@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/admin.css?v=1.2">
+    <link rel="stylesheet" href="/static/css/admin.css?v=1.3">
     {% block extra_head %}{% endblock %}
 </head>
 <body>
@@ -93,9 +93,16 @@
 
             {% block content %}{% endblock %}
         </main>
+        {% if notice %}
+        <div class="toast" id="toast" role="status" aria-live="polite">
+            <span class="toast-ico">{{ icon('check-circle', 'icon-sm') }}</span>
+            <span class="toast-text">{{ notice }}</span>
+            <button type="button" class="toast-close" aria-label="Đóng thông báo" onclick="hideToast()">{{ icon('x', 'icon-sm') }}</button>
+        </div>
+        {% endif %}
         <footer>Cổng quản trị nội bộ © 2026 · Mọi thao tác trên hệ thống đều được bảo mật.</footer>
     </div>
-    <script src="/static/js/admin.js?v=1.2"></script>
+    <script src="/static/js/admin.js?v=1.3"></script>
 {% else %}
     {% block public %}{% endblock %}
 {% endif %}

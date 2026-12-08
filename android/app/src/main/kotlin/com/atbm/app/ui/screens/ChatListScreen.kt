@@ -15,6 +15,7 @@ import com.atbm.app.data.api.ConversationItem
 import com.atbm.app.data.api.CreateConversationRequest
 import com.atbm.app.data.api.DirectoryUser
 import com.atbm.app.data.api.NetworkClient
+import com.atbm.app.ui.components.AppMessages
 import com.atbm.app.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -105,7 +106,10 @@ fun ChatListScreen(
                     try {
                         val response = NetworkClient.chatApi.createConversation(bearer, request)
                         val created = response.body()
-                        if (response.isSuccessful && created != null) onOpenConversation(created)
+                        if (response.isSuccessful && created != null) {
+                            if (!isDirect) AppMessages.success("Đã tạo nhóm “${groupName.trim()}”.")
+                            onOpenConversation(created)
+                        }
                         else errorMessage = "Không tạo được. Nhóm cần có tên."
                     } catch (e: Exception) {
                         errorMessage = "Lỗi kết nối: ${e.localizedMessage}"

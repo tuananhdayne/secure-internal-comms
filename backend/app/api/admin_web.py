@@ -30,11 +30,12 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.config import settings
 from app.core.constants import CaseStatus, Role
 from app.core.permissions import PRIVILEGED_ROLES, WEB_ASSIGNABLE_ROLES, Perm, has_permission
-from app.core.security import create_access_token, decode_access_token, get_password_hash, token_is_current, verify_password
+from app.core.security import create_access_token, decode_access_token, token_is_current, verify_password
 from app.db.session import get_db
 from app.models.anonymous import CaseEvidence, WhistleCase
 from app.models.chat import Attachment
 from app.models.identified import AuditLog, Comment, Post, User
+from app.services.passwords import TEMP_EXPIRED_MESSAGE, set_temporary_password, temporary_password_expired
 from app.services.login_throttle import lockout_message, login_throttle
 from app.services import attachments as attachment_service
 from app.services import audience, departments as department_service, passwords
@@ -129,6 +130,30 @@ def _redirect(url: str) -> RedirectResponse:
     return RedirectResponse(url=url, status_code=status.HTTP_303_SEE_OTHER)
 
 
+# Thông báo kết quả thao tác (hiện dạng "toast" ở góc trang). URL chỉ mang MÃ (?ok=post_created),
+# nội dung lấy từ bảng cố định này — không hiển thị chữ tùy ý từ URL, tránh link giả mạo kiểu
+# "/admin/users?ok=Hãy gọi số ... để xác minh tài khoản".
+NOTICES: dict[str, str] = {
+    "user_created": "Đã tạo tài khoản. Nhân viên sẽ phải đổi mật khẩu ở lần đăng nhập đầu.",
+    "user_department": "Đã đổi phòng ban.",
+    "user_locked": "Đã khóa tài khoản.",
+    "user_unlocked": "Đã mở khóa tài khoản.",
+    "post_created": "Đã đăng bài lên bảng tin.",
+    "post_deleted": "Đã xóa bài viết.",
+    "comment_added": "Đã gửi bình luận.",
+    "case_status": "Đã cập nhật trạng thái hồ sơ. Người gửi sẽ nhận được thông báo.",
+    "case_reply": "Đã gửi phản hồi tới người tố giác.",
+}
+
+
+def _done(url: str, notice: str) -> RedirectResponse:
+    """Chuyển trang kèm mã thông báo thành công (giữ nguyên query và #neo của url)."""
+    assert notice in NOTICES, notice
+    path, _, fragment = url.partition("#")
+    path += ("&" if "?" in path else "?") + f"ok={notice}"
+    return _redirect(path + (f"#{fragment}" if fragment else ""))
+
+
 def _forbidden(reason: str) -> JSONResponse:
     return JSONResponse(status_code=status.HTTP_403_FORBIDDEN, content={"error": DENY_PREFIX + reason})
 
@@ -160,6 +185,7 @@ def _guard(
 
 
 def _render(request: Request, name: str, **context) -> HTMLResponse:
+    context.setdefault("notice", NOTICES.get(request.query_params.get("ok", "")))
     return templates.TemplateResponse(request=request, name=name, context=context)
 
 
@@ -202,6 +228,8 @@ def login_submit(
     if not user.is_active:
         return _render(request, "login.html", current_user=None, error="Tài khoản này đã bị vô hiệu hóa.")
     login_throttle.record_success(code)
+    if temporary_password_expired(user):
+        return _render(request, "login.html", current_user=None, error=TEMP_EXPIRED_MESSAGE)
     audit(db, user, Action.WEB_LOGIN)
 
     response = _redirect("/admin/password" if user.must_change_password else _home_url(user))
@@ -320,19 +348,16 @@ def create_user(
         return _redirect(f"/admin/users?error={quote('Hãy chọn hoặc nhập tên phòng ban.')}")
 
     code = employee_code.strip()
-    if not db.query(User).filter(User.employee_code == code).first():
-        db.add(User(
-            employee_code=code,
-            full_name=full_name.strip(),
-            department=department_name,
-            role=role_clean,
-            password_hash=get_password_hash(password),
-            is_active=True,
-            must_change_password=True,  # người dùng phải tự đặt mật khẩu ở lần đăng nhập đầu
-        ))
-        db.commit()
-        audit(db, actor, Action.USER_CREATE, f"user:{code}", f"vai trò {role_clean}")
-    return _redirect("/admin/users")
+    if db.query(User).filter(User.employee_code == code).first():
+        return _redirect(f"/admin/users?error={quote(f'Mã nhân viên {code} đã tồn tại.')}")
+    new_user = User(employee_code=code, full_name=full_name.strip(), department=department_name,
+                    role=role_clean, password_hash="", is_active=True)
+    # Quản trị viên biết mật khẩu này -> mật khẩu tạm: bắt đổi ở lần đăng nhập đầu, hết hạn sau 72 giờ.
+    set_temporary_password(new_user, password, revoke_sessions=False)
+    db.add(new_user)
+    db.commit()
+    audit(db, actor, Action.USER_CREATE, f"user:{code}", f"vai trò {role_clean}")
+    return _done("/admin/users", "user_created")
 
 
 @router.post("/users/{user_id}/department")
@@ -356,7 +381,7 @@ def change_user_department(
     if not name:
         return _redirect(f"/admin/users?error={quote('Hãy chọn hoặc nhập tên phòng ban.')}")
     department_service.change_department(db, actor, target, name)
-    return _redirect("/admin/users")
+    return _done("/admin/users", "user_department")
 
 
 @router.post("/users/toggle/{user_id}")
@@ -377,6 +402,7 @@ def toggle_user(user_id: int, request: Request, db: Session = Depends(get_db)):
         target.is_active = not target.is_active
         db.commit()
         audit(db, actor, Action.USER_UNLOCK if target.is_active else Action.USER_LOCK, f"user:{target.employee_code}")
+        return _done("/admin/users", "user_unlocked" if target.is_active else "user_locked")
     return _redirect("/admin/users")
 
 
@@ -430,7 +456,7 @@ def create_post(
     # Bài ẩn danh không ghi nhật ký người đăng (nhật ký sẽ làm lộ danh tính).
     if not anonymous:
         audit(db, user, Action.POST_CREATE, f"post:{post.id}", post.title[:120])
-    return _redirect("/admin/posts")
+    return _done("/admin/posts", "post_created")
 
 
 @router.get("/attachments/{attachment_id}")
@@ -458,6 +484,7 @@ def create_comment_web(
     text = content.strip()
     if text and post_service.find_post(db, post_id):
         post_service.save_comment(db, post_id, user, text)
+        return _done(f"/admin/posts#post-{post_id}", "comment_added")
     return _redirect(f"/admin/posts#post-{post_id}")
 
 
@@ -474,6 +501,7 @@ def delete_post(post_id: int, request: Request, db: Session = Depends(get_db)):
         db.commit()
         attachment_service.delete_files(file_uids)
         audit(db, actor, Action.POST_DELETE, f"post:{post_id}", title[:120])
+        return _done("/admin/posts", "post_deleted")
     return _redirect("/admin/posts")
 
 
@@ -628,6 +656,7 @@ def update_case_status_web(
         case.status = status_clean
         db.commit()
         audit(db, actor, Action.CASE_STATUS, f"case:{case_id}", f"{old} → {status_clean}")
+        return _done(_case_url(case_id), "case_status")
     return _redirect(_case_url(case_id))
 
 
@@ -658,4 +687,4 @@ def reply_case_web(
         logger.exception("Lỗi mã hóa / ghi phản hồi cho hồ sơ id=%s", case_id)
         return JSONResponse(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                             content={"error": "Không thể gửi tin nhắn phản hồi do lỗi mã hóa hoặc cơ sở dữ liệu."})
-    return _redirect(_case_url(case_id))
+    return _done(_case_url(case_id), "case_reply")

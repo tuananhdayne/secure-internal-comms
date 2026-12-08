@@ -18,6 +18,8 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(50), default="EMPLOYEE", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
+    # Hạn dùng của mật khẩu tạm (do Quản trị viên / người vận hành đặt). Hết hạn mà chưa đổi -> không đăng nhập được.
+    temp_password_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     # Tăng mỗi lần đổi mật khẩu: token cấp trước đó (mang "ver" cũ) mất hiệu lực ngay.
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)

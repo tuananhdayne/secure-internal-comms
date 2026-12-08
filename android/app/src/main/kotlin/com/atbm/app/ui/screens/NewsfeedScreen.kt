@@ -30,6 +30,7 @@ import com.atbm.app.data.api.NetworkClient
 import com.atbm.app.data.api.PostItem
 import com.atbm.app.data.api.PostReasonRequest
 import com.atbm.app.domain.notification.CaseNotificationManager
+import com.atbm.app.ui.components.AppMessages
 import com.atbm.app.ui.components.DisplayText
 import com.atbm.app.ui.components.DynamicWatermarkBox
 import com.atbm.app.ui.components.fileName
@@ -93,6 +94,7 @@ fun NewsfeedScreen(
                 if (response.isSuccessful) {
                     commentDrafts = commentDrafts - postId
                     loadPosts()
+                    AppMessages.success("Đã gửi bình luận.")
                 } else {
                     errorMessage = "Không gửi được bình luận: ${response.code()}"
                 }
@@ -115,7 +117,8 @@ fun NewsfeedScreen(
                     }
                     onPosted()
                     loadPosts()
-                    if (failed > 0) errorMessage = "Đã đăng bài nhưng $failed tệp không tải lên được (sai loại hoặc quá 10 MB)."
+                    if (failed > 0) AppMessages.error("Đã đăng bài nhưng $failed tệp không tải lên được (sai loại hoặc quá 10 MB).")
+                    else AppMessages.success(if (request.isAnonymous) "Đã đăng bài ẩn danh." else "Đã đăng bài.")
                 } else {
                     errorMessage = "Không đăng được bài: ${response.code()}"
                 }
@@ -129,8 +132,10 @@ fun NewsfeedScreen(
         scope.launch {
             try {
                 val response = NetworkClient.identifiedApi.deletePost(bearer, postId)
-                if (response.isSuccessful) loadPosts()
-                else errorMessage = "Không xóa được bài: ${response.code()}"
+                if (response.isSuccessful) {
+                    loadPosts()
+                    AppMessages.success("Đã xóa bài viết.")
+                } else errorMessage = "Không xóa được bài: ${response.code()}"
             } catch (e: Exception) {
                 errorMessage = DisplayText.networkError(e)
             }
@@ -156,7 +161,8 @@ fun NewsfeedScreen(
         scope.launch {
             try {
                 val response = NetworkClient.identifiedApi.reportPost(bearer, postId, PostReasonRequest(reason))
-                errorMessage = if (response.isSuccessful) "Đã gửi báo cáo." else "Không báo cáo được: ${response.code()}"
+                if (response.isSuccessful) AppMessages.success("Đã gửi báo cáo. Cảm ơn bạn đã phản ánh.")
+                else errorMessage = "Không báo cáo được: ${response.code()}"
             } catch (e: Exception) {
                 errorMessage = DisplayText.networkError(e)
             }
@@ -188,7 +194,10 @@ fun NewsfeedScreen(
     fun acknowledge(postId: Int) {
         scope.launch {
             try {
-                if (NetworkClient.commsApi.acknowledge(bearer, postId).isSuccessful) loadPosts()
+                if (NetworkClient.commsApi.acknowledge(bearer, postId).isSuccessful) {
+                    loadPosts()
+                    AppMessages.success("Đã xác nhận đã đọc.")
+                } else errorMessage = "Không xác nhận được, vui lòng thử lại."
             } catch (e: Exception) {
                 errorMessage = DisplayText.networkError(e)
             }

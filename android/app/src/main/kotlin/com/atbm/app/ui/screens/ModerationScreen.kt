@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.atbm.app.data.api.NetworkClient
+import com.atbm.app.ui.components.AppMessages
 import com.atbm.app.data.api.PostReasonRequest
 import com.atbm.app.data.api.ReportedPostItem
 import com.atbm.app.data.api.ReasonRequest
@@ -107,7 +108,8 @@ fun ModerationScreen(token: String, role: String, onNavigateBack: () -> Unit) {
                             val response = NetworkClient.identifiedApi.approvePostUnmask(
                                 bearer, report.postId, PostReasonRequest(submittedReason)
                             )
-                            statusMessage = if (response.isSuccessful) "Đã ghi nhận phê duyệt." else "Không phê duyệt được."
+                            if (response.isSuccessful) AppMessages.success("Đã ghi nhận phê duyệt của bạn.")
+                            else statusMessage = "Không phê duyệt được."
                             refreshKey++
                         } catch (e: Exception) {
                             statusMessage = "Lỗi kết nối: ${e.localizedMessage}"
@@ -136,7 +138,8 @@ fun ModerationScreen(token: String, role: String, onNavigateBack: () -> Unit) {
                             val response = NetworkClient.chatApi.approveUnmask(
                                 bearer, report.messageId, ReasonRequest(submittedReason)
                             )
-                            statusMessage = if (response.isSuccessful) "Đã ghi nhận phê duyệt." else "Không phê duyệt được."
+                            if (response.isSuccessful) AppMessages.success("Đã ghi nhận phê duyệt của bạn.")
+                            else statusMessage = "Không phê duyệt được."
                             refreshKey++
                         } catch (e: Exception) {
                             statusMessage = "Lỗi kết nối: ${e.localizedMessage}"

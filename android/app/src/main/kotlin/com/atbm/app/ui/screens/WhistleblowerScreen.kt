@@ -560,7 +560,7 @@ fun StepIndicator(step: Int, title: String, active: Boolean) {
                     text = "$step",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (active) Color(0xFF0F172A) else TextSecondary
+                    color = if (active) Color.White else TextSecondary
                 )
             }
         }

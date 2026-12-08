@@ -18,7 +18,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import admin_web
-from app.api.v1 import anonymous, auth, compliance, officer, posts
+from app.api.v1 import anonymous, attachments, auth, chat, compliance, officer, posts
 from app.core.config import settings
 from app.core.logging import setup_logging
 from app.core.middleware import app_middleware
@@ -83,6 +83,8 @@ app.include_router(posts.router, prefix=f"{settings.API_V1_STR}/posts")
 app.include_router(compliance.router, prefix=f"{settings.API_V1_STR}/compliance")
 app.include_router(anonymous.router, prefix=f"{settings.API_V1_STR}/anonymous")
 app.include_router(officer.router, prefix=f"{settings.API_V1_STR}/officer")
+app.include_router(chat.router, prefix=f"{settings.API_V1_STR}/chat")
+app.include_router(attachments.router, prefix=f"{settings.API_V1_STR}/attachments")
 
 # --- Web Admin ---
 app.include_router(admin_web.router)

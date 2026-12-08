@@ -88,7 +88,7 @@ def test_api_comment(role: str, allowed: int) -> None:
     assert r.status_code == (201 if allowed else 403)
 
 
-@pytest.mark.parametrize("role,allowed", [("EMPLOYEE", 0), ("BOARD_DIRECTOR", 0), ("COMPLIANCE_OFFICER", 0), ("SYSTEM_ADMIN", 1)])
+@pytest.mark.parametrize("role,allowed", [("EMPLOYEE", 1), ("BOARD_DIRECTOR", 1), ("COMPLIANCE_OFFICER", 1), ("SYSTEM_ADMIN", 1)])
 def test_api_publish_post(role: str, allowed: int) -> None:
     r = _api(role).post("/api/v1/posts", json={"title": f"Bài thử {role}", "content": "nội dung"})
     assert r.status_code == (201 if allowed else 403)

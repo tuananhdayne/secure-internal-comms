@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun LoginScreen(
-    onLoginSuccess: (token: String, role: String, empCode: String) -> Unit,
+    onLoginSuccess: (token: String, role: String, empCode: String, mustChangePassword: Boolean) -> Unit,
     onDirectAnonymousAccess: () -> Unit
 ) {
     var employeeCode by remember { mutableStateOf("") }
@@ -117,7 +117,7 @@ fun LoginScreen(
                 )
                 val body = response.body()
                 if (response.isSuccessful && body != null) {
-                    onLoginSuccess(body.accessToken, body.role ?: "EMPLOYEE", employeeCode.trim())
+                    onLoginSuccess(body.accessToken, body.role ?: "EMPLOYEE", employeeCode.trim(), body.mustChangePassword)
                 } else {
                     errorMessage = when (response.code()) {
                         400, 401 -> "Mã nhân viên hoặc mật khẩu không đúng."
@@ -192,7 +192,7 @@ fun LoginScreen(
                         ) {
                             Text(
                                 text = errorMessage ?: "",
-                                color = Color(0xFFFCA5A5),
+                                color = AccentRed,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(12.dp)
                             )

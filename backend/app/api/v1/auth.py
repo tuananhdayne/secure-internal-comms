@@ -5,8 +5,9 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.identified import User
 from app.core.security import verify_password, create_access_token
-from app.schemas.auth import TokenResponse, UserResponse
-from app.api.deps import get_current_user
+from app.schemas.auth import ChangePasswordRequest, TokenResponse, UserResponse
+from app.api.deps import get_authenticated_user
+from app.services import passwords
 from app.core.permissions import Perm, has_permission
 from app.services.login_throttle import lockout_message, login_throttle
 
@@ -61,13 +62,24 @@ def login(
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        role=user.role
+        role=user.role,
+        must_change_password=user.must_change_password
     )
 
 
 @router.get("/me", response_model=UserResponse)
 def read_current_user(
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_authenticated_user)
 ) -> UserResponse:
     """Lấy thông tin hồ sơ của người dùng đang đăng nhập."""
     return UserResponse.model_validate(current_user)
+
+
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(
+    request: ChangePasswordRequest,
+    current_user: User = Depends(get_authenticated_user),
+    db: Session = Depends(get_db)
+) -> None:
+    """Người dùng tự đổi mật khẩu của mình."""
+    passwords.change_password(db, current_user, request.current_password, request.new_password)

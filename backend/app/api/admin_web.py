@@ -18,10 +18,11 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime, timezone
-from typing import Iterable, Optional, Tuple
+from typing import Iterable, List, Optional, Tuple
+from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, Form, Request, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session, joinedload
@@ -32,8 +33,12 @@ from app.core.permissions import PRIVILEGED_ROLES, WEB_ASSIGNABLE_ROLES, Perm, h
 from app.core.security import create_access_token, decode_access_token, get_password_hash, verify_password
 from app.db.session import get_db
 from app.models.anonymous import CaseEvidence, WhistleCase
+from app.models.chat import Attachment
 from app.models.identified import AuditLog, Comment, Post, User
 from app.services.login_throttle import lockout_message, login_throttle
+from app.services import attachments as attachment_service
+from app.services import audience, departments as department_service, passwords
+from app.services import posts as post_service
 from app.services.audit import Action, record as audit
 from app.services.evidence import evidence_response, is_placeholder, read_name
 from app.services.case_crypto import build_officer_reply, decrypt_case_payload, officer_message_view
@@ -76,6 +81,7 @@ templates.env.globals["show_demo_accounts"] = settings.SHOW_DEMO_ACCOUNTS
 router = APIRouter(prefix="/admin", tags=["Web Admin Interface"])
 
 COOKIE_NAME = "admin_token"
+MAX_COMMENT_LENGTH = 2000
 DENY_PREFIX = "Truy cập bị từ chối: "
 
 
@@ -84,6 +90,12 @@ DENY_PREFIX = "Truy cập bị từ chối: "
 # ============================================================================
 
 def get_current_admin(request: Request, db: Session = Depends(get_db)) -> Optional[User]:
+    """Người dùng web được phép thao tác (đã đổi mật khẩu khởi tạo), hoặc None."""
+    user = _session_user(request, db)
+    return None if user is None or user.must_change_password else user
+
+
+def _session_user(request: Request, db: Session) -> Optional[User]:
     """Người dùng web hiện tại từ cookie JWT, hoặc None nếu chưa đăng nhập / token không hợp lệ.
 
     Vai trò luôn được kiểm lại theo CSDL (token có thể đã cũ nếu tài khoản bị đổi vai trò / khóa).
@@ -133,9 +145,11 @@ def _guard(
     - chưa đăng nhập -> chuyển về /admin/login
     - thiếu quyền    -> trang GET (`page=True`): về trang đầu của vai trò; thao tác: JSON 403
     """
-    user = get_current_admin(request, db)
+    user = _session_user(request, db)
     if not user:
         return None, _redirect("/admin/login")
+    if user.must_change_password:
+        return None, _redirect("/admin/password")
     if not has_permission(user.role, perm):
         if page:
             return None, _redirect(_home_url(user))
@@ -188,7 +202,7 @@ def login_submit(
     login_throttle.record_success(code)
     audit(db, user, Action.WEB_LOGIN)
 
-    response = _redirect(_home_url(user))
+    response = _redirect("/admin/password" if user.must_change_password else _home_url(user))
     response.set_cookie(
         key=COOKIE_NAME,
         value=create_access_token(subject=str(user.id), role=user.role),
@@ -198,6 +212,36 @@ def login_submit(
         samesite="lax",
     )
     return response
+
+
+@router.get("/password", response_class=HTMLResponse)
+def password_page(request: Request, db: Session = Depends(get_db)):
+    user = _session_user(request, db)
+    if not user:
+        return _redirect("/admin/login")
+    return _render(request, "password.html", current_user=user, error=None, done=False)
+
+
+@router.post("/password", response_class=HTMLResponse)
+def password_submit(
+    request: Request,
+    current_password: str = Form(...),
+    new_password: str = Form(...),
+    confirm_password: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    user = _session_user(request, db)
+    if not user:
+        return _redirect("/admin/login")
+    error = None
+    if new_password != confirm_password:
+        error = "Hai lần nhập mật khẩu mới không khớp."
+    else:
+        try:
+            passwords.change_password(db, user, current_password, new_password)
+        except HTTPException as rejected:
+            error = rejected.detail
+    return _render(request, "password.html", current_user=user, error=error, done=error is None)
 
 
 @router.get("/logout")
@@ -235,7 +279,8 @@ def users_list(request: Request, db: Session = Depends(get_db)):
         return denied
     users = db.query(User).order_by(User.id.asc()).all()
     return _render(request, "users.html", current_user=user, users=users,
-                   privileged_roles=PRIVILEGED_ROLES)
+                   privileged_roles=PRIVILEGED_ROLES, departments=department_service.all_departments(db),
+                   error=request.query_params.get("error"))
 
 
 @router.post("/users/create")
@@ -243,7 +288,8 @@ def create_user(
     request: Request,
     employee_code: str = Form(...),
     full_name: str = Form(...),
-    department: str = Form(...),
+    department: str = Form(""),
+    new_department: str = Form(""),
     role: str = Form(...),
     password: str = Form(...),
     db: Session = Depends(get_db),
@@ -260,18 +306,47 @@ def create_user(
         # Vai trò Thanh tra / Quản trị chỉ cấp qua scripts/manage_roles.py trên máy chủ.
         return _forbidden("Vai trò này không thể cấp qua cổng web.")
 
+    department_name = department_service.resolve(db, department, new_department)
+    if not department_name:
+        return _redirect(f"/admin/users?error={quote('Hãy chọn hoặc nhập tên phòng ban.')}")
+
     code = employee_code.strip()
     if not db.query(User).filter(User.employee_code == code).first():
         db.add(User(
             employee_code=code,
             full_name=full_name.strip(),
-            department=department.strip(),
+            department=department_name,
             role=role_clean,
             password_hash=get_password_hash(password),
             is_active=True,
+            must_change_password=True,  # người dùng phải tự đặt mật khẩu ở lần đăng nhập đầu
         ))
         db.commit()
         audit(db, actor, Action.USER_CREATE, f"user:{code}", f"vai trò {role_clean}")
+    return _redirect("/admin/users")
+
+
+@router.post("/users/{user_id}/department")
+def change_user_department(
+    user_id: int,
+    request: Request,
+    department: str = Form(""),
+    new_department: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    actor, denied = _guard(request, db, Perm.USER_MANAGE,
+                       deny_reason="Chỉ Quản trị viên hệ thống mới được đổi phòng ban.")
+    if denied:
+        return denied
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        return _redirect("/admin/users")
+    if target.role not in WEB_ASSIGNABLE_ROLES:
+        return _forbidden("Tài khoản này chỉ được quản lý trên máy chủ.")
+    name = department_service.resolve(db, department, new_department)
+    if not name:
+        return _redirect(f"/admin/users?error={quote('Hãy chọn hoặc nhập tên phòng ban.')}")
+    department_service.change_department(db, actor, target, name)
     return _redirect("/admin/users")
 
 
@@ -302,7 +377,10 @@ def posts_list(request: Request, db: Session = Depends(get_db)):
     if denied:
         return denied
     posts = db.query(Post).order_by(Post.created_at.desc()).all()
-    return _render(request, "posts.html", current_user=user, posts=posts)
+    files = {p.id: attachment_service.for_post(db, p.id) for p in posts}
+    ack = {p.id: post_service.ack_status(db, user, p.id) for p in posts if p.requires_ack}
+    return _render(request, "posts.html", current_user=user, posts=posts, files=files, ack=ack,
+                   departments=audience.list_departments(db), error=request.query_params.get("error"))
 
 
 @router.post("/posts/create")
@@ -311,16 +389,67 @@ def create_post(
     title: str = Form(...),
     content: str = Form(...),
     is_pinned: Optional[str] = Form(None),
+    is_anonymous: Optional[str] = Form(None),
+    requires_ack: Optional[str] = Form(None),
+    departments: List[str] = Form([]),
+    files: List[UploadFile] = File([]),
     db: Session = Depends(get_db),
 ):
     user, denied = _guard(request, db, Perm.POST_MANAGE, deny_reason="Chỉ Quản trị viên hệ thống mới được đăng bài.")
     if denied:
         return denied
-    post = Post(title=title.strip(), content=content.strip(), author_id=user.id, is_pinned=(is_pinned == "true"))
-    db.add(post)
-    db.commit()
-    audit(db, user, Action.POST_CREATE, f"post:{post.id}", post.title[:120])
+    anonymous = is_anonymous == "true"
+    uploads = [(f.filename, f.file.read(attachment_service.MAX_FILE_BYTES + 1)) for f in files if f.filename]
+    try:
+        # Kiểm tra mọi tệp trước khi đăng để không tạo bài thiếu tệp.
+        if anonymous and uploads:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Bài ẩn danh không đính kèm tệp.")
+        if len(uploads) > attachment_service.MAX_FILES_PER_POST:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Quá số tệp cho phép.")
+        for filename, data in uploads:
+            attachment_service.validate_upload(filename, data)
+        chosen = [] if anonymous else audience.validate_audience(db, user, departments)
+    except HTTPException as rejected:
+        return _redirect(f"/admin/posts?error={quote(rejected.detail)}")
+
+    post = Post(title=title.strip(), content=content.strip(), author_id=user.id,
+                is_pinned=(is_pinned == "true" and not anonymous))
+    post_service.apply_audience_and_ack(post, chosen, requires_ack == "true" and not anonymous)
+    post_service.save_post(db, post, user, anonymous)
+    for filename, data in uploads:
+        post_service.add_attachment(db, user, post.id, filename, data)
+    # Bài ẩn danh không ghi nhật ký người đăng (nhật ký sẽ làm lộ danh tính).
+    if not anonymous:
+        audit(db, user, Action.POST_CREATE, f"post:{post.id}", post.title[:120])
     return _redirect("/admin/posts")
+
+
+@router.get("/attachments/{attachment_id}")
+def download_attachment_web(attachment_id: int, request: Request, db: Session = Depends(get_db)):
+    user, denied = _guard(request, db, Perm.POST_MANAGE, deny_reason="Bạn không có quyền tải tệp này.")
+    if denied:
+        return denied
+    attachment = db.query(Attachment).filter(Attachment.id == attachment_id).first()
+    # Web chỉ phục vụ tệp của bài viết, không phục vụ tệp trong trò chuyện.
+    if not attachment or not attachment.post_id:
+        return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"error": "Không tìm thấy tệp"})
+    return attachment_service.download(db, user, attachment_id)
+
+
+@router.post("/posts/{post_id}/comments")
+def create_comment_web(
+    post_id: int,
+    request: Request,
+    content: str = Form(..., max_length=MAX_COMMENT_LENGTH),
+    db: Session = Depends(get_db),
+):
+    user, denied = _guard(request, db, Perm.POST_MANAGE, deny_reason="Chỉ Quản trị viên hệ thống mới được bình luận.")
+    if denied:
+        return denied
+    text = content.strip()
+    if text and post_service.find_post(db, post_id):
+        post_service.save_comment(db, post_id, user, text)
+    return _redirect(f"/admin/posts#post-{post_id}")
 
 
 @router.post("/posts/delete/{post_id}")
@@ -331,8 +460,10 @@ def delete_post(post_id: int, request: Request, db: Session = Depends(get_db)):
     target = db.query(Post).filter(Post.id == post_id).first()
     if target:
         title = target.title
+        file_uids = attachment_service.uids_of_post(db, post_id)
         db.delete(target)
         db.commit()
+        attachment_service.delete_files(file_uids)
         audit(db, actor, Action.POST_DELETE, f"post:{post_id}", title[:120])
     return _redirect("/admin/posts")
 

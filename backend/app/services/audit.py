@@ -16,8 +16,10 @@ class Action:
     USER_CREATE = "user.create"
     USER_LOCK = "user.lock"
     USER_UNLOCK = "user.unlock"
+    USER_DEPARTMENT = "user.department"
     POST_CREATE = "post.create"
     POST_DELETE = "post.delete"
+    IDENTITY_APPROVE = "identity.approve"
     CASE_VIEW = "case.view"
     CASE_STATUS = "case.status"
     CASE_REPLY = "case.reply"
@@ -31,8 +33,10 @@ class Action:
         USER_CREATE: "Tạo tài khoản",
         USER_LOCK: "Khóa tài khoản",
         USER_UNLOCK: "Mở khóa tài khoản",
+        USER_DEPARTMENT: "Đổi phòng ban",
         POST_CREATE: "Đăng bài",
         POST_DELETE: "Xóa bài",
+        IDENTITY_APPROVE: "Đồng ý mở danh tính nội dung ẩn danh",
         CASE_VIEW: "Mở hồ sơ tố giác",
         CASE_STATUS: "Đổi trạng thái hồ sơ",
         CASE_REPLY: "Gửi phản hồi cho người tố giác",

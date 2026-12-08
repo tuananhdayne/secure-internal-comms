@@ -8,6 +8,7 @@ from app.core.security import get_password_hash, create_access_token
 from app.crypto.key_manager import key_manager
 from app.crypto.blind_signature import BlindSignatureEngine, client_blind, client_finalize, payload_message, simulate_client_blinding
 from app.api.v1.compliance import router as compliance_router
+from tests.credentials import EMPLOYEE_PW
 
 app = FastAPI()
 app.include_router(compliance_router, prefix="/api/v1/compliance")
@@ -24,7 +25,7 @@ def setup_module(module):
 
     emp = User(
         employee_code="NV_COMPLIANCE_TEST",
-        password_hash=get_password_hash("pass123"),
+        password_hash=get_password_hash(EMPLOYEE_PW),
         full_name="Nhân viên Compliance Test",
         department="Kế toán",
         role="EMPLOYEE"

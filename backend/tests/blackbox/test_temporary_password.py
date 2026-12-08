@@ -8,9 +8,10 @@ from app.db.session import SessionLocal
 from app.main import app
 from app.models.identified import User
 from app.services.passwords import TEMP_PASSWORD_TTL, set_temporary_password, temporary_password_expired
+from tests.credentials import ADMIN_PW, INITIAL_PW, api_login_form, random_password, web_login_form
 
 client = TestClient(app)
-TEMP = "TamThoi123@"
+TEMP = INITIAL_PW
 
 
 def _make_user(code: str, role: str = "EMPLOYEE", expires_delta: timedelta | None = None) -> None:
@@ -26,7 +27,7 @@ def _make_user(code: str, role: str = "EMPLOYEE", expires_delta: timedelta | Non
 
 
 def test_set_temporary_password_forces_change_and_expires_in_72h():
-    user = User(employee_code="X", full_name="X", department="X", password_hash=get_password_hash("cu123456"),
+    user = User(employee_code="X", full_name="X", department="X", password_hash=get_password_hash(random_password()),
                 token_version=3)
     set_temporary_password(user, TEMP)
     assert user.must_change_password is True
@@ -49,21 +50,21 @@ def test_expiry_ignored_once_password_was_changed():
 
 def test_app_login_with_valid_temp_password_must_change_first():
     _make_user("TMP_OK")
-    resp = client.post("/api/v1/auth/login", data={"username": "TMP_OK", "password": TEMP})
+    resp = client.post("/api/v1/auth/login", data=api_login_form("TMP_OK", TEMP))
     assert resp.status_code == 200
     assert resp.json()["must_change_password"] is True
 
 
 def test_app_login_with_expired_temp_password_is_refused():
     _make_user("TMP_OLD", expires_delta=timedelta(hours=-1))
-    resp = client.post("/api/v1/auth/login", data={"username": "TMP_OLD", "password": TEMP})
+    resp = client.post("/api/v1/auth/login", data=api_login_form("TMP_OLD", TEMP))
     assert resp.status_code == 403
     assert "hết hạn" in resp.json()["detail"]
 
 
 def test_web_login_with_expired_temp_password_is_refused():
     _make_user("TMP_WEB_OLD", role="BOARD_DIRECTOR", expires_delta=timedelta(hours=-1))
-    resp = client.post("/admin/login", data={"employee_code": "TMP_WEB_OLD", "password": TEMP}, follow_redirects=False)
+    resp = client.post("/admin/login", data=web_login_form("TMP_WEB_OLD", TEMP), follow_redirects=False)
     assert resp.status_code == 200
     assert "hết hạn" in resp.text
     assert "admin_token" not in resp.cookies
@@ -74,9 +75,9 @@ def test_admin_created_account_gets_temporary_password():
         admin = db.query(User).filter(User.employee_code == "AD_TMP").first()
         if not admin:
             db.add(User(employee_code="AD_TMP", full_name="QT", department="CNTT", role="SYSTEM_ADMIN",
-                        password_hash=get_password_hash("AdminTmp123@"), is_active=True))
+                        password_hash=get_password_hash(ADMIN_PW), is_active=True))
             db.commit()
-    login = client.post("/admin/login", data={"employee_code": "AD_TMP", "password": "AdminTmp123@"}, follow_redirects=False)
+    login = client.post("/admin/login", data=web_login_form("AD_TMP", ADMIN_PW), follow_redirects=False)
     cookie = {"admin_token": login.cookies.get("admin_token")}
     resp = client.post("/admin/users/create", data={
         "employee_code": "NV_TMP_NEW", "full_name": "Moi", "department": "Phòng thử",

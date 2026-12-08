@@ -8,6 +8,7 @@ from app.db.session import Base, SessionLocal, engine
 from app.main import app
 from app.models.anonymous import WhistleCase
 from app.models.identified import AuditLog, User
+from tests.credentials import EMPLOYEE_PW, INITIAL_PW, api_login_form
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -74,7 +75,7 @@ def test_reply_logged_without_message_content() -> None:
 def test_admin_user_actions_logged() -> None:
     web = _web("AD001")
     web.post("/admin/users/create", data={"employee_code": "AUD_NEW", "full_name": "Thử", "department": "QA",
-                                         "role": "EMPLOYEE", "password": "Password123@"}, follow_redirects=False)
+                                         "role": "EMPLOYEE", "password": INITIAL_PW}, follow_redirects=False)
     assert _count(action="user.create", target="user:AUD_NEW") == 1
     with SessionLocal() as db:
         uid = db.query(User).filter(User.employee_code == "AUD_NEW").one().id
@@ -87,7 +88,7 @@ def test_employee_app_activity_not_logged() -> None:
     with SessionLocal() as db:
         before = db.query(AuditLog).count()
     c = TestClient(app)
-    tok = c.post("/api/v1/auth/login", data={"username": "NV002", "password": "employee123"}).json()["access_token"]
+    tok = c.post("/api/v1/auth/login", data=api_login_form("NV002", EMPLOYEE_PW)).json()["access_token"]
     c.headers["Authorization"] = f"Bearer {tok}"
     c.get("/api/v1/posts")
     c.post("/api/v1/compliance/blind-sign", json={"blinded_hash": "không-phải-số"})

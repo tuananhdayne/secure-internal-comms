@@ -30,6 +30,7 @@ from app.crypto.blind_signature import (
     payload_message,
 )
 from app.crypto.key_manager import key_manager
+from tests.credentials import ADMIN_PW, EMPLOYEE_PW, INITIAL_PW, OFFICER_PW
 
 client = TestClient(app)
 
@@ -44,7 +45,7 @@ def test_bva_blind_sign_quota_boundaries() -> None:
     emp = User(
         employee_code="EMP_BVA_QUOTA",
         full_name="BVA Quota Tester",
-        password_hash=get_password_hash("Pass123@"),
+        password_hash=get_password_hash(EMPLOYEE_PW),
         role="EMPLOYEE",
         department="QA",
     )
@@ -89,7 +90,7 @@ def test_ep_admin_create_user_role_partitions() -> None:
     admin = User(
         employee_code="ADM_EP_01",
         full_name="System Admin EP",
-        password_hash=get_password_hash("Admin123@"),
+        password_hash=get_password_hash(ADMIN_PW),
         role="SYSTEM_ADMIN",
         department="IT",
     )
@@ -109,7 +110,7 @@ def test_ep_admin_create_user_role_partitions() -> None:
                 "full_name": "Invalid Role User",
                 "department": "IT",
                 "role": "SUPER_HACKER",
-                "password": "Password123@",
+                "password": INITIAL_PW,
             },
             follow_redirects=False,
         )
@@ -127,7 +128,7 @@ def test_state_transition_case_lifecycle() -> None:
     officer = User(
         employee_code="OFF_ST_01",
         full_name="Officer State Tester",
-        password_hash=get_password_hash("Officer123@"),
+        password_hash=get_password_hash(OFFICER_PW),
         role="COMPLIANCE_OFFICER",
         department="Compliance",
     )

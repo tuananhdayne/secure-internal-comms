@@ -13,6 +13,7 @@ from app.db import seed
 from app.db.session import Base, SessionLocal, engine
 from app.main import app
 from app.models.identified import Post, User
+from tests.credentials import ADMIN_PW, DIRECTOR_PW, EMPLOYEE_PW, INITIAL_PW, OFFICER_PW
 
 CODES = {"EMPLOYEE": "NV001", "BOARD_DIRECTOR": "GD001", "COMPLIANCE_OFFICER": "TT001", "SYSTEM_ADMIN": "AD001"}
 ROLES = list(CODES)
@@ -107,7 +108,7 @@ def test_api_officer_cases(role: str, allowed: int) -> None:
 
 
 @pytest.mark.parametrize("code,password,expected", [
-    ("NV001", "employee123", 200), ("GD001", "director123", 200), ("TT001", "officer123", 200), ("AD001", "admin123", 403),
+    ("NV001", EMPLOYEE_PW, 200), ("GD001", DIRECTOR_PW, 200), ("TT001", OFFICER_PW, 200), ("AD001", ADMIN_PW, 403),
 ])
 def test_api_login_app_access(code: str, password: str, expected: int) -> None:
     r = TestClient(app).post("/api/v1/auth/login", data={"username": code, "password": password})
@@ -142,13 +143,13 @@ def test_web_admin_cannot_grant_privileged_roles() -> None:
     web = _web("SYSTEM_ADMIN")
     for role in ("COMPLIANCE_OFFICER", "SYSTEM_ADMIN"):
         r = web.post("/admin/users/create", data={
-            "employee_code": f"X_{role}", "full_name": "Thử", "department": "IT", "role": role, "password": "Password123@",
+            "employee_code": f"X_{role}", "full_name": "Thử", "department": "IT", "role": role, "password": INITIAL_PW,
         }, follow_redirects=False)
         assert r.status_code == 403
     with SessionLocal() as db:
         assert db.query(User).filter(User.employee_code.in_(["X_COMPLIANCE_OFFICER", "X_SYSTEM_ADMIN"])).count() == 0
     ok = web.post("/admin/users/create", data={
-        "employee_code": "X_BOARD", "full_name": "Thử", "department": "BGĐ", "role": "BOARD_DIRECTOR", "password": "Password123@",
+        "employee_code": "X_BOARD", "full_name": "Thử", "department": "BGĐ", "role": "BOARD_DIRECTOR", "password": INITIAL_PW,
     }, follow_redirects=False)
     assert ok.status_code == 303
 

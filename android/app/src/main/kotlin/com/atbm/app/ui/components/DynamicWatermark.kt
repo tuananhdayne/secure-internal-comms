@@ -39,7 +39,7 @@ fun DynamicWatermarkBox(
         // 2. Lớp Watermark phủ bên trên (không cản trở click)
         Canvas(modifier = Modifier.fillMaxSize()) {
             val paint = Paint().apply {
-                color = Color.White.copy(alpha = 0.06f).toArgb()
+                color = Color.Black.copy(alpha = 0.05f).toArgb()
                 textSize = 28f
                 isAntiAlias = true
                 isFakeBoldText = true

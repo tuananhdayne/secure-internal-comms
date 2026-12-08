@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import List, Optional
-from sqlalchemy import String, Text, Boolean, Integer, DateTime, Float, ForeignKey, UniqueConstraint
+from sqlalchemy import String, Text, Boolean, Integer, DateTime, Float, ForeignKey, LargeBinary, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -17,6 +17,7 @@ class User(Base):
     department: Mapped[str] = mapped_column(String(100), nullable=False)
     role: Mapped[str] = mapped_column(String(50), default="EMPLOYEE", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     # Relationships
@@ -63,6 +64,29 @@ class Post(Base):
     # Relationships
     author: Mapped[Optional["User"]] = relationship("User", back_populates="posts")
     comments: Mapped[List["Comment"]] = relationship("Comment", back_populates="post", cascade="all, delete-orphan")
+    anonymity: Mapped[Optional["AnonymousPost"]] = relationship("AnonymousPost", cascade="all, delete-orphan")
+    reports: Mapped[List["PostReport"]] = relationship("PostReport", cascade="all, delete-orphan")
+
+    audience: Mapped[List["PostAudience"]] = relationship("PostAudience", cascade="all, delete-orphan")
+    ack_requirement: Mapped[Optional["PostAckRequirement"]] = relationship("PostAckRequirement", cascade="all, delete-orphan")
+    acknowledgements: Mapped[List["PostAcknowledgement"]] = relationship("PostAcknowledgement", cascade="all, delete-orphan")
+
+    @property
+    def is_anonymous(self) -> bool:
+        return self.anonymity is not None
+
+    @property
+    def audience_departments(self) -> List[str]:
+        return sorted(a.department for a in self.audience)
+
+    @property
+    def requires_ack(self) -> bool:
+        return self.ack_requirement is not None
+
+
+def can_delete_post(post: "Post", user: "User") -> bool:
+    """Chỉ Quản trị viên hệ thống hoặc chính người đăng được xóa bài."""
+    return user.role == "SYSTEM_ADMIN" or post.author_id == user.id
 
 
 class Comment(Base):
@@ -112,3 +136,62 @@ class LoginAttempt(Base):
     fail_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     window_start: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     locked_until: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+
+
+class AnonymousPost(Base):
+    """Danh tính người đăng bài ẩn danh, mã hóa bằng khóa chia hai phần."""
+    __tablename__ = "anonymous_posts"
+
+    post_id: Mapped[int] = mapped_column(Integer, ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    post_uid: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
+    board_share: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    compliance_share: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    nonce: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
+class PostReport(Base):
+    __tablename__ = "post_reports"
+    __table_args__ = (UniqueConstraint("post_id", "reporter_id", name="uq_post_report"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    post_id: Mapped[int] = mapped_column(Integer, ForeignKey("posts.id", ondelete="CASCADE"), nullable=False, index=True)
+    reporter_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class PostUnmaskApproval(Base):
+    """Nhật ký kiểm toán; không khóa ngoại tới posts để còn lại sau khi bài bị xóa."""
+    __tablename__ = "post_unmask_approvals"
+    __table_args__ = (UniqueConstraint("post_uid", "approver_role", name="uq_post_unmask_role"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    post_uid: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    approver_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
+    approver_role: Mapped[str] = mapped_column(String(50), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class PostAudience(Base):
+    """Phòng ban được xem bài. Không có dòng nào = toàn công ty."""
+    __tablename__ = "post_audiences"
+
+    post_id: Mapped[int] = mapped_column(Integer, ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    department: Mapped[str] = mapped_column(String(100), primary_key=True)
+
+
+class PostAckRequirement(Base):
+    """Đánh dấu bài yêu cầu xác nhận đã đọc."""
+    __tablename__ = "post_ack_requirements"
+
+    post_id: Mapped[int] = mapped_column(Integer, ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+
+
+class PostAcknowledgement(Base):
+    """Ai đã xác nhận đọc. Chỉ lưu ngày để không tạo dấu vết thời điểm hoạt động."""
+    __tablename__ = "post_acknowledgements"
+
+    post_id: Mapped[int] = mapped_column(Integer, ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[str] = mapped_column(String(10), nullable=False)

@@ -32,6 +32,13 @@ object NetworkClient {
     var anonymousApi: AnonymousApi
         private set
 
+    /** Chat dùng chung kết nối với luồng đã đăng nhập (không dùng cho luồng ẩn danh). */
+    val chatApi: ChatApi
+        get() = checkNotNull(retrofit).create(ChatApi::class.java)
+
+    val commsApi: CommsApi
+        get() = checkNotNull(retrofit).create(CommsApi::class.java)
+
     init {
         val (iApi, aApi) = buildApis(currentBaseUrl)
         identifiedApi = iApi

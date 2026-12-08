@@ -303,3 +303,38 @@ def test_case_code_matches_mobile_rule():
     assert _case_code("CASE-1795012984047") == "#984047"
     assert _case_code("CASE-0123456789abcdef0123456789a9f3a2c") == "#9F3A2C"
     assert _case_code("") == "#"
+
+
+def test_admin_can_comment_on_post_from_web(client: TestClient):
+    login = client.post("/admin/login", data={"employee_code": "AD001", "password": "AdminPass123@"}, follow_redirects=False)
+    cookie = {"admin_token": login.cookies.get("admin_token")}
+    client.post("/admin/posts/create", data={"title": "Bai de binh luan", "content": "Noi dung"}, cookies=cookie)
+    with SessionLocal() as db:
+        post_id = db.query(Post).filter(Post.title == "Bai de binh luan").first().id
+
+    client.post(f"/admin/posts/{post_id}/comments", data={"content": "Binh luan tu web"}, cookies=cookie)
+
+    assert "Binh luan tu web" in client.get("/admin/posts", cookies=cookie).text
+
+
+def test_comment_from_web_requires_login(client: TestClient):
+    client.cookies.clear()
+
+    response = client.post("/admin/posts/1/comments", data={"content": "an danh"}, follow_redirects=False)
+
+    assert response.headers["location"] == "/admin/login"
+
+
+def test_officer_cannot_delete_post_of_another_user_from_web(client: TestClient):
+    admin_login = client.post("/admin/login", data={"employee_code": "AD001", "password": "AdminPass123@"}, follow_redirects=False)
+    client.post("/admin/posts/create", data={"title": "Bai cua admin", "content": "Noi dung"},
+                cookies={"admin_token": admin_login.cookies.get("admin_token")})
+    with SessionLocal() as db:
+        post_id = db.query(Post).filter(Post.title == "Bai cua admin").first().id
+    client.cookies.clear()
+    officer_login = client.post("/admin/login", data={"employee_code": "TT001", "password": "OfficerPass123@"}, follow_redirects=False)
+
+    response = client.post(f"/admin/posts/delete/{post_id}",
+                           cookies={"admin_token": officer_login.cookies.get("admin_token")}, follow_redirects=False)
+
+    assert response.status_code == 403

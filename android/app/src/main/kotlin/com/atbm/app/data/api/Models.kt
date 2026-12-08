@@ -7,7 +7,8 @@ import com.google.gson.annotations.SerializedName
 data class TokenResponse(
     @SerializedName("access_token") val accessToken: String,
     @SerializedName("token_type") val tokenType: String,
-    @SerializedName("role") val role: String? = null
+    @SerializedName("role") val role: String? = null,
+    @SerializedName("must_change_password") val mustChangePassword: Boolean = false
 )
 
 data class UserProfile(
@@ -31,8 +32,41 @@ data class PostItem(
     @SerializedName("content") val content: String,
     @SerializedName("author_name") val authorName: String? = null,
     @SerializedName("is_pinned") val isPinned: Boolean = false,
+    @SerializedName("can_delete") val canDelete: Boolean = false,
+    @SerializedName("is_mine") val isMine: Boolean = false,
+    @SerializedName("audience_departments") val audienceDepartments: List<String>? = emptyList(),
+    @SerializedName("requires_ack") val requiresAck: Boolean = false,
+    @SerializedName("acknowledged") val acknowledged: Boolean = false,
+    @SerializedName("attachments") val attachments: List<AttachmentItem>? = emptyList(),
     @SerializedName("created_at") val createdAt: String = "",
     @SerializedName("comments") val comments: List<CommentItem>? = emptyList()
+)
+
+data class CreatePostRequest(
+    @SerializedName("title") val title: String,
+    @SerializedName("content") val content: String,
+    @SerializedName("is_pinned") val isPinned: Boolean,
+    @SerializedName("is_anonymous") val isAnonymous: Boolean,
+    @SerializedName("audience_departments") val audienceDepartments: List<String> = emptyList(),
+    @SerializedName("requires_ack") val requiresAck: Boolean = false
+)
+
+data class PostReasonRequest(
+    @SerializedName("reason") val reason: String
+)
+
+data class RevealedAuthor(
+    @SerializedName("employee_code") val employeeCode: String,
+    @SerializedName("full_name") val fullName: String
+)
+
+data class ReportedPostItem(
+    @SerializedName("post_id") val postId: Int,
+    @SerializedName("title") val title: String,
+    @SerializedName("content") val content: String,
+    @SerializedName("report_reasons") val reportReasons: List<String>,
+    @SerializedName("approved_roles") val approvedRoles: List<String>,
+    @SerializedName("revealed_author") val revealedAuthor: RevealedAuthor?
 )
 
 data class CreateCommentRequest(

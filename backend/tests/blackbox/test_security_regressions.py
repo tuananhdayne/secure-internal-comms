@@ -20,7 +20,7 @@ from app.core.security import create_access_token, get_password_hash
 from app.db.session import engine, Base, SessionLocal
 from app.models.anonymous import WhistleCase, CaseEvidence, CaseMessage
 from app.models.identified import Post, User
-from tests.credentials import OFFICER_PW
+from tests.credentials import OFFICER_PW, api_login_form
 
 
 def setup_module(module):
@@ -325,7 +325,7 @@ def test_malleated_signature_replay_is_rejected(client: TestClient):
 
 
 def _officer_headers(client: TestClient) -> dict:
-    tok = client.post("/api/v1/auth/login", data={"username": "TT001", "password": OFFICER_PW}).json()["access_token"]
+    tok = client.post("/api/v1/auth/login", data=api_login_form("TT001", OFFICER_PW)).json()["access_token"]
     return {"Authorization": f"Bearer {tok}"}
 
 

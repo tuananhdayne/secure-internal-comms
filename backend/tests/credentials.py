@@ -21,3 +21,13 @@ EMPLOYEE_PW = random_password()   # NV001, NV002 và nhân viên tạo trong tes
 DIRECTOR_PW = random_password()   # GD001
 INITIAL_PW = random_password()    # mật khẩu khởi tạo khi Quản trị viên tạo tài khoản qua web
 WRONG_PW = random_password()      # chắc chắn sai với mọi tài khoản
+
+
+def api_login_form(employee_code: str, password: str) -> dict:
+    """Form đăng nhập API (OAuth2: username/password)."""
+    return {"username": employee_code, "password": password}
+
+
+def web_login_form(employee_code: str, password: str) -> dict:
+    """Form đăng nhập cổng web."""
+    return {"employee_code": employee_code, "password": password}

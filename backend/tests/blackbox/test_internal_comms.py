@@ -10,7 +10,7 @@ from app.main import app
 from app.models.chat import Attachment
 from app.models.identified import User
 from app.services import attachments as attachment_service
-from tests.credentials import INITIAL_PW, random_password
+from tests.credentials import INITIAL_PW, api_login_form, random_password
 NEW_PW = random_password()
 
 client = TestClient(app)
@@ -111,7 +111,7 @@ def test_changing_password_revokes_old_tokens(people):
     fresh = {"Authorization": f"Bearer {response.json()['access_token']}"}
     assert client.get("/api/v1/auth/me", headers=fresh).status_code == 200
     # Đăng nhập lại bằng mật khẩu mới cũng nhận token hợp lệ
-    login = client.post("/api/v1/auth/login", data={"username": "it_one", "password": NEW_PW})
+    login = client.post("/api/v1/auth/login", data=api_login_form("it_one", NEW_PW))
     assert login.status_code == 200
     relogin = {"Authorization": f"Bearer {login.json()['access_token']}"}
     assert client.get("/api/v1/auth/me", headers=relogin).status_code == 200

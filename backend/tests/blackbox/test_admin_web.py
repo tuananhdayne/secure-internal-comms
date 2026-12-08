@@ -6,7 +6,7 @@ from app.main import app
 from app.db.session import SessionLocal, Base, engine
 from app.models.identified import User, Post
 from app.core.security import get_password_hash
-from tests.credentials import ADMIN_PW, EMPLOYEE_PW, INITIAL_PW, OFFICER_PW, WRONG_PW
+from tests.credentials import ADMIN_PW, EMPLOYEE_PW, INITIAL_PW, OFFICER_PW, WRONG_PW, web_login_form
 
 
 @pytest.fixture(scope="module")
@@ -82,7 +82,7 @@ def test_admin_login_and_dashboard_access(client: TestClient):
     # Đăng nhập sai
     bad_login = client.post(
         "/admin/login",
-        data={"employee_code": "AD001", "password": WRONG_PW},
+        data=web_login_form("AD001", WRONG_PW),
         follow_redirects=False
     )
     assert bad_login.status_code == 200  # Trả về form báo lỗi
@@ -91,7 +91,7 @@ def test_admin_login_and_dashboard_access(client: TestClient):
     # Đăng nhập đúng
     good_login = client.post(
         "/admin/login",
-        data={"employee_code": "AD001", "password": ADMIN_PW},
+        data=web_login_form("AD001", ADMIN_PW),
         follow_redirects=False
     )
     assert good_login.status_code in [302, 303]
@@ -111,7 +111,7 @@ def test_admin_toggle_user_status(client: TestClient):
     # Lấy cookie admin
     login_resp = client.post(
         "/admin/login",
-        data={"employee_code": "AD001", "password": ADMIN_PW}
+        data=web_login_form("AD001", ADMIN_PW)
     )
     admin_cookie = login_resp.cookies.get("admin_token")
 
@@ -139,7 +139,7 @@ def test_admin_toggle_user_status(client: TestClient):
 def test_admin_create_post(client: TestClient):
     login_resp = client.post(
         "/admin/login",
-        data={"employee_code": "AD001", "password": ADMIN_PW}
+        data=web_login_form("AD001", ADMIN_PW)
     )
     admin_cookie = login_resp.cookies.get("admin_token")
 
@@ -168,7 +168,7 @@ def test_system_admin_forbidden_from_compliance_cases(client: TestClient):
     """Kiểm tra SYSTEM_ADMIN bị chặn nghiêm ngặt không được can thiệp vào các vụ việc thanh tra."""
     login_resp = client.post(
         "/admin/login",
-        data={"employee_code": "AD001", "password": ADMIN_PW}
+        data=web_login_form("AD001", ADMIN_PW)
     )
     admin_cookie = login_resp.cookies.get("admin_token")
 
@@ -210,7 +210,7 @@ def test_compliance_officer_web_portal_access_and_actions(client: TestClient):
 
     login_resp = client.post(
         "/admin/login",
-        data={"employee_code": "TT001", "password": OFFICER_PW},
+        data=web_login_form("TT001", OFFICER_PW),
         follow_redirects=False
     )
     assert login_resp.status_code in [302, 303]
@@ -307,7 +307,7 @@ def test_case_code_matches_mobile_rule():
 
 
 def test_admin_can_comment_on_post_from_web(client: TestClient):
-    login = client.post("/admin/login", data={"employee_code": "AD001", "password": ADMIN_PW}, follow_redirects=False)
+    login = client.post("/admin/login", data=web_login_form("AD001", ADMIN_PW), follow_redirects=False)
     cookie = {"admin_token": login.cookies.get("admin_token")}
     client.post("/admin/posts/create", data={"title": "Bai de binh luan", "content": "Noi dung"}, cookies=cookie)
     with SessionLocal() as db:
@@ -327,13 +327,13 @@ def test_comment_from_web_requires_login(client: TestClient):
 
 
 def test_officer_cannot_delete_post_of_another_user_from_web(client: TestClient):
-    admin_login = client.post("/admin/login", data={"employee_code": "AD001", "password": ADMIN_PW}, follow_redirects=False)
+    admin_login = client.post("/admin/login", data=web_login_form("AD001", ADMIN_PW), follow_redirects=False)
     client.post("/admin/posts/create", data={"title": "Bai cua admin", "content": "Noi dung"},
                 cookies={"admin_token": admin_login.cookies.get("admin_token")})
     with SessionLocal() as db:
         post_id = db.query(Post).filter(Post.title == "Bai cua admin").first().id
     client.cookies.clear()
-    officer_login = client.post("/admin/login", data={"employee_code": "TT001", "password": OFFICER_PW}, follow_redirects=False)
+    officer_login = client.post("/admin/login", data=web_login_form("TT001", OFFICER_PW), follow_redirects=False)
 
     response = client.post(f"/admin/posts/delete/{post_id}",
                            cookies={"admin_token": officer_login.cookies.get("admin_token")}, follow_redirects=False)
@@ -344,7 +344,7 @@ def test_officer_cannot_delete_post_of_another_user_from_web(client: TestClient)
 # ----- Thông báo kết quả thao tác (toast) -----
 
 def _admin_cookie(client: TestClient) -> dict:
-    login = client.post("/admin/login", data={"employee_code": "AD001", "password": ADMIN_PW}, follow_redirects=False)
+    login = client.post("/admin/login", data=web_login_form("AD001", ADMIN_PW), follow_redirects=False)
     return {"admin_token": login.cookies.get("admin_token")}
 
 

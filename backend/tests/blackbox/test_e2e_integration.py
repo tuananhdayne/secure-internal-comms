@@ -34,7 +34,7 @@ from app.crypto.blind_signature import (
 from app.crypto.ecies import ecies_encrypt, ecies_decrypt
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives import serialization
-from tests.credentials import EMPLOYEE_PW, OFFICER_PW
+from tests.credentials import EMPLOYEE_PW, OFFICER_PW, api_login_form
 
 
 @pytest.fixture(scope="module")
@@ -53,7 +53,7 @@ def test_complete_end_to_end_flow(client: TestClient):
     # =========================================================================
     emp_login = client.post(
         "/api/v1/auth/login",
-        data={"username": "NV001", "password": EMPLOYEE_PW}
+        data=api_login_form("NV001", EMPLOYEE_PW)
     )
     assert emp_login.status_code == 200
     emp_token = emp_login.json()["access_token"]
@@ -152,7 +152,7 @@ def test_complete_end_to_end_flow(client: TestClient):
     # =========================================================================
     officer_login = client.post(
         "/api/v1/auth/login",
-        data={"username": "TT001", "password": OFFICER_PW}
+        data=api_login_form("TT001", OFFICER_PW)
     )
     assert officer_login.status_code == 200
     officer_token = officer_login.json()["access_token"]

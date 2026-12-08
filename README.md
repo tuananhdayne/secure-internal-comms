@@ -140,6 +140,9 @@ atbm/
 👉 Chi tiết từng thư mục, luồng request qua từng file và **bảng "triệu chứng → chỗ cần xem" khi gỡ lỗi**:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+👉 Danh sách **kỹ thuật an toàn bảo mật → áp dụng ở chức năng nào → file mã → test chứng minh**:
+[docs/ky-thuat-atbm.md](docs/ky-thuat-atbm.md).
+
 ---
 
 ## 🚀 Hướng Dẫn Cài Đặt & Khởi Chạy Nhanh

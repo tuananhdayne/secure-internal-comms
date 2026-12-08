@@ -10,6 +10,8 @@ from app.main import app
 from app.models.chat import Attachment
 from app.models.identified import User
 from app.services import attachments as attachment_service
+from tests.credentials import INITIAL_PW, api_login_form, random_password
+NEW_PW = random_password()
 
 client = TestClient(app)
 
@@ -19,7 +21,7 @@ PEOPLE = {
     "sales": ("EMPLOYEE", "Sales"),
     "director": ("BOARD_DIRECTOR", "Board"),
 }
-INITIAL_PASSWORD = "KhoiTao123"
+INITIAL_PASSWORD = INITIAL_PW
 PDF = b"%PDF-1.4 noi dung bi mat"
 
 
@@ -92,7 +94,7 @@ def test_features_are_blocked_until_initial_password_is_changed(people):
 
 def test_changing_password_unblocks_features(people):
     _require_password_change("it_one")
-    response = _change(people, "it_one", "MatKhauMoi9")
+    response = _change(people, "it_one", NEW_PW)
     assert response.status_code == 200
     fresh = {"Authorization": f"Bearer {response.json()['access_token']}"}
     assert client.get("/api/v1/posts", headers=fresh).status_code == 200
@@ -102,14 +104,14 @@ def test_changing_password_revokes_old_tokens(people):
     """Lộ mật khẩu/token: đổi mật khẩu phải đăng xuất ngay mọi phiên cũ, không chờ token hết hạn."""
     old_headers = people["it_one"]["headers"]
     assert client.get("/api/v1/auth/me", headers=old_headers).status_code == 200
-    response = _change(people, "it_one", "MatKhauMoi9")
+    response = _change(people, "it_one", NEW_PW)
     assert response.status_code == 200
     assert client.get("/api/v1/auth/me", headers=old_headers).status_code == 401
     assert client.get("/api/v1/posts", headers=old_headers).status_code == 401
     fresh = {"Authorization": f"Bearer {response.json()['access_token']}"}
     assert client.get("/api/v1/auth/me", headers=fresh).status_code == 200
     # Đăng nhập lại bằng mật khẩu mới cũng nhận token hợp lệ
-    login = client.post("/api/v1/auth/login", data={"username": "it_one", "password": "MatKhauMoi9"})
+    login = client.post("/api/v1/auth/login", data=api_login_form("it_one", NEW_PW))
     assert login.status_code == 200
     relogin = {"Authorization": f"Bearer {login.json()['access_token']}"}
     assert client.get("/api/v1/auth/me", headers=relogin).status_code == 200
@@ -121,7 +123,7 @@ def test_weak_password_is_rejected(people, new_password):
 
 
 def test_wrong_current_password_is_rejected(people):
-    assert _change(people, "it_one", "MatKhauMoi9", current="sai-mat-khau").status_code == 400
+    assert _change(people, "it_one", NEW_PW, current="sai-mat-khau").status_code == 400
 
 
 # ---------- Phòng ban ----------

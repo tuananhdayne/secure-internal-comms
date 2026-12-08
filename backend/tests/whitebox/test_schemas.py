@@ -7,10 +7,11 @@ from app.schemas.posts import PostCreate, PostResponse, CommentCreate
 from app.schemas.compliance import BlindSignRequest, OfficerKeysResponse
 from app.schemas.anonymous import CaseCreateRequest, CaseStatusResponse, MessageCreateRequest
 from app.schemas.officer import CaseStatusUpdate, OfficerReplyRequest
+from tests.credentials import random_password
 
 
 def test_auth_schemas():
-    login = LoginRequest(employee_code="NV001", password="secure_password")
+    login = LoginRequest(employee_code="NV001", password=random_password())
     assert login.employee_code == "NV001"
 
     token = TokenResponse(access_token="xyz.abc.jwt")

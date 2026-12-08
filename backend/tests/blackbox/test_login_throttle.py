@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings, settings
 from app.main import app
 from app.services.login_throttle import LoginThrottle
+from tests.credentials import EMPLOYEE_PW, OFFICER_PW, web_login_form
 
 client = TestClient(app)
 
@@ -70,17 +71,17 @@ def _api_login(code: str, password: str):
 def test_api_login_locked_even_with_correct_password() -> None:
     for _ in range(settings.LOGIN_MAX_FAILURES):
         assert _api_login("NV002", "sai-mat-khau").status_code == 400
-    locked = _api_login("NV002", "employee123")
+    locked = _api_login("NV002", EMPLOYEE_PW)
     assert locked.status_code == 429
     assert int(locked.headers["Retry-After"]) > 0
     # Tài khoản khác không bị ảnh hưởng
-    assert _api_login("NV001", "employee123").status_code == 200
+    assert _api_login("NV001", EMPLOYEE_PW).status_code == 200
 
 
 def test_web_login_lockout() -> None:
     for _ in range(settings.LOGIN_MAX_FAILURES):
         client.post("/admin/login", data={"employee_code": "TT001", "password": "sai"}, follow_redirects=False)
-    resp = client.post("/admin/login", data={"employee_code": "TT001", "password": "officer123"}, follow_redirects=False)
+    resp = client.post("/admin/login", data=web_login_form("TT001", OFFICER_PW), follow_redirects=False)
     assert resp.status_code == 429
     assert "sai quá nhiều lần" in resp.text
     assert "admin_token" not in resp.cookies

@@ -8,6 +8,7 @@ from app.db import seed
 from app.db.session import Base, SessionLocal, engine
 from app.main import app
 from app.models.identified import AuditLog, Post, PostAudience, User
+from tests.credentials import INITIAL_PW
 
 SALES = "Phòng Kinh doanh"
 
@@ -29,7 +30,7 @@ def web():
 def _create(web, department="", new_department=""):
     web.post("/admin/users/create", follow_redirects=False, data={
         "employee_code": "PB001", "full_name": "Nhan Vien", "department": department,
-        "new_department": new_department, "role": "EMPLOYEE", "password": "KhoiTao123",
+        "new_department": new_department, "role": "EMPLOYEE", "password": INITIAL_PW,
     })
     with SessionLocal() as db:
         return db.query(User).filter(User.employee_code == "PB001").first()

@@ -6,6 +6,7 @@ from app.db.session import engine, SessionLocal, Base
 from app.models.identified import User, Post
 from app.core.security import get_password_hash, create_access_token
 from app.api.v1.posts import router as posts_router
+from tests.credentials import EMPLOYEE_PW
 
 app = FastAPI()
 app.include_router(posts_router, prefix="/api/v1/posts")
@@ -22,14 +23,14 @@ def setup_module(module):
 
     emp = User(
         employee_code="NV_POST_TEST",
-        password_hash=get_password_hash("pass123"),
+        password_hash=get_password_hash(EMPLOYEE_PW),
         full_name="Nhân viên Test",
         department="Kỹ thuật",
         role="EMPLOYEE"
     )
     admin = User(
         employee_code="AD_POST_TEST",
-        password_hash=get_password_hash("pass123"),
+        password_hash=get_password_hash(EMPLOYEE_PW),
         full_name="Admin Post Test",
         department="IT",
         role="SYSTEM_ADMIN"

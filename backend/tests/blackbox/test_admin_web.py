@@ -338,3 +338,64 @@ def test_officer_cannot_delete_post_of_another_user_from_web(client: TestClient)
                            cookies={"admin_token": officer_login.cookies.get("admin_token")}, follow_redirects=False)
 
     assert response.status_code == 403
+
+
+# ----- Thông báo kết quả thao tác (toast) -----
+
+def _admin_cookie(client: TestClient) -> dict:
+    login = client.post("/admin/login", data={"employee_code": "AD001", "password": "AdminPass123@"}, follow_redirects=False)
+    return {"admin_token": login.cookies.get("admin_token")}
+
+
+def test_create_post_redirects_with_success_notice(client: TestClient):
+    cookie = _admin_cookie(client)
+    resp = client.post("/admin/posts/create", data={"title": "Bai co thong bao", "content": "Noi dung"},
+                       cookies=cookie, follow_redirects=False)
+    assert resp.headers["location"] == "/admin/posts?ok=post_created"
+
+    page = client.get(resp.headers["location"], cookies=cookie)
+    assert 'id="toast"' in page.text
+    assert "Đã đăng bài lên bảng tin." in page.text
+
+
+def test_comment_notice_keeps_anchor_after_query(client: TestClient):
+    cookie = _admin_cookie(client)
+    client.post("/admin/posts/create", data={"title": "Bai neo binh luan", "content": "Noi dung"}, cookies=cookie)
+    with SessionLocal() as db:
+        post_id = db.query(Post).filter(Post.title == "Bai neo binh luan").first().id
+    resp = client.post(f"/admin/posts/{post_id}/comments", data={"content": "ok"}, cookies=cookie, follow_redirects=False)
+    assert resp.headers["location"] == f"/admin/posts?ok=comment_added#post-{post_id}"
+
+
+def test_notice_from_url_is_never_reflected(client: TestClient):
+    """Chỉ hiện thông báo theo mã cố định: link giả mạo ?ok=<chữ tùy ý> không hiện gì."""
+    cookie = _admin_cookie(client)
+    fake = "Hay goi so 0900000000 de xac minh tai khoan"
+    page = client.get("/admin/posts", params={"ok": fake}, cookies=cookie)
+    assert page.status_code == 200
+    assert fake not in page.text
+    assert 'id="toast"' not in page.text
+
+
+def test_toggle_user_reports_lock_and_unlock(client: TestClient):
+    cookie = _admin_cookie(client)
+    with SessionLocal() as db:
+        user = db.query(User).filter(User.employee_code == "EMP_WEB_01").first()
+        user_id, was_active = user.id, user.is_active
+    first = client.post(f"/admin/users/toggle/{user_id}", cookies=cookie, follow_redirects=False)
+    second = client.post(f"/admin/users/toggle/{user_id}", cookies=cookie, follow_redirects=False)
+    expected = ["user_locked", "user_unlocked"] if was_active else ["user_unlocked", "user_locked"]
+    assert first.headers["location"] == f"/admin/users?ok={expected[0]}"
+    assert second.headers["location"] == f"/admin/users?ok={expected[1]}"
+
+
+def test_create_user_with_existing_code_reports_error(client: TestClient):
+    """Trước đây trùng mã nhân viên thì im lặng quay lại danh sách, người tạo tưởng đã tạo xong."""
+    cookie = _admin_cookie(client)
+    resp = client.post("/admin/users/create", data={
+        "employee_code": "EMP_WEB_01", "full_name": "Trung ma", "department": "Ban Kế toán",
+        "role": "EMPLOYEE", "password": "TamThoi123@",
+    }, cookies=cookie, follow_redirects=False)
+    assert "ok=" not in resp.headers["location"]
+    page = client.get(resp.headers["location"], cookies=cookie)
+    assert "Mã nhân viên EMP_WEB_01 đã tồn tại." in page.text

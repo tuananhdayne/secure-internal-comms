@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.atbm.app.domain.submission.SelectedEvidenceFile
 import com.atbm.app.domain.submission.executeFullWhistleblowerFlow
 import com.atbm.app.domain.submission.keepsHiddenInfo
+import com.atbm.app.ui.components.AppMessages
 import com.atbm.app.ui.components.DisplayText
 import com.atbm.app.ui.theme.*
 import kotlinx.coroutines.launch
@@ -505,6 +506,7 @@ fun WhistleblowerScreen(
                                         onStatus = { statusMessage = it },
                                         onSuccess = { caseToken ->
                                             isProcessing = false
+                                            AppMessages.success("Đã gửi tố giác. Bạn có thể theo dõi tiến độ tại đây.")
                                             onSubmissionSuccess(caseToken)
                                         }
                                     )

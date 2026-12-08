@@ -3,9 +3,12 @@ package com.atbm.app.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +24,8 @@ import com.atbm.app.data.api.DirectoryUser
 import com.atbm.app.data.api.NetworkClient
 import com.atbm.app.data.api.ReasonRequest
 import com.atbm.app.data.api.SendChatRequest
+import com.atbm.app.ui.components.AppMessages
+import com.atbm.app.ui.components.DisplayText
 import com.atbm.app.ui.components.DynamicWatermarkBox
 import com.atbm.app.ui.components.readUploadPart
 import com.atbm.app.ui.components.rememberAttachmentSaver
@@ -74,8 +79,10 @@ fun ChatScreen(
                 return@runRequest
             }
             val response = NetworkClient.commsApi.sendChatFile(bearer, conversation.id, part)
-            if (response.isSuccessful) refreshKey++
-            else statusMessage = "Không gửi được tệp (chỉ nhận PDF, ảnh, Office, TXT)."
+            if (response.isSuccessful) {
+                refreshKey++
+                AppMessages.success("Đã gửi tệp.")
+            } else statusMessage = "Không gửi được tệp (chỉ nhận PDF, ảnh, Office, TXT)."
         }
     }
 
@@ -126,21 +133,17 @@ fun ChatScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(messages, key = { it.id }) { message ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth().clickable { selectedMessage = message },
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (message.isMine) MineBubble else CardDark
-                            )
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(message.senderName, color = AccentCyan, fontSize = 11.sp)
-                                Text(message.content, color = TextPrimary, fontSize = 14.sp)
-                                message.attachment?.let { file ->
-                                    TextButton(onClick = { saveAttachment(file) }) { Text("Tải về") }
-                                }
-                            }
-                        }
+                    itemsIndexed(messages, key = { _, m -> m.id }) { index, message ->
+                        val previous = messages.getOrNull(index - 1)
+                        // Tin liên tiếp của cùng một người: không lặp lại tên, khoảng cách nhỏ hơn
+                        val sameSenderAsPrevious = previous != null && previous.isMine == message.isMine &&
+                            previous.senderName == message.senderName
+                        ChatBubble(
+                            message = message,
+                            showSender = isGroup && !message.isMine && !sameSenderAsPrevious,
+                            onClick = { selectedMessage = message },
+                            onSaveAttachment = { saveAttachment(it) },
+                        )
                     }
                 }
                 if (isGroup) {
@@ -206,8 +209,10 @@ fun ChatScreen(
                                     runRequest {
                                         val response = NetworkClient.commsApi.removeMember(bearer, conversation.id, member.id)
                                         val updated = response.body()
-                                        if (response.isSuccessful && updated != null) members = updated.members
-                                        else statusMessage = "Không xóa được thành viên."
+                                        if (response.isSuccessful && updated != null) {
+                                            members = updated.members
+                                            AppMessages.success("Đã xóa ${member.fullName} khỏi nhóm.")
+                                        } else statusMessage = "Không xóa được thành viên."
                                     }
                                 }) { Text("Xóa", color = AccentRed) }
                             }
@@ -220,8 +225,10 @@ fun ChatScreen(
                 TextButton(onClick = {
                     showMembers = false
                     runRequest {
-                        if (NetworkClient.commsApi.leaveGroup(bearer, conversation.id).isSuccessful) onNavigateBack()
-                        else statusMessage = "Không rời được nhóm."
+                        if (NetworkClient.commsApi.leaveGroup(bearer, conversation.id).isSuccessful) {
+                            AppMessages.success("Đã rời nhóm.")
+                            onNavigateBack()
+                        } else statusMessage = "Không rời được nhóm."
                     }
                 }) { Text("Rời nhóm", color = AccentRed) }
             }
@@ -236,14 +243,17 @@ fun ChatScreen(
                 selectedMessage = null
                 runRequest {
                     val response = NetworkClient.chatApi.reportMessage(bearer, message.id, ReasonRequest(reason))
-                    statusMessage = if (response.isSuccessful) "Đã gửi báo cáo." else "Báo cáo thất bại."
+                    if (response.isSuccessful) AppMessages.success("Đã gửi báo cáo. Cảm ơn bạn đã phản ánh.")
+                    else statusMessage = "Báo cáo thất bại."
                 }
             },
             onHide = {
                 selectedMessage = null
                 runRequest {
-                    NetworkClient.chatApi.hideMessage(bearer, message.id)
-                    refreshKey++
+                    if (NetworkClient.chatApi.hideMessage(bearer, message.id).isSuccessful) {
+                        refreshKey++
+                        AppMessages.success("Đã ẩn tin nhắn.")
+                    } else statusMessage = "Không ẩn được tin nhắn."
                 }
             }
         )
@@ -260,7 +270,8 @@ fun ChatScreen(
                 runRequest {
                     val response = NetworkClient.chatApi.addMembers(bearer, conversation.id, AddMembersRequest(memberIds))
                     response.body()?.let { members = it.members }
-                    statusMessage = if (response.isSuccessful) "Đã thêm thành viên." else "Không thêm được."
+                    if (response.isSuccessful) AppMessages.success("Đã thêm ${memberIds.size} thành viên.")
+                    else statusMessage = "Không thêm được."
                 }
             }
         )
@@ -294,4 +305,66 @@ private fun MessageActionDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Đóng") } }
     )
+}
+
+
+/**
+ * Bong bóng tin nhắn: tin của mình nằm bên PHẢI (nền xanh nhạt), tin người khác bên TRÁI (nền trắng),
+ * rộng tối đa ~78% màn hình để dễ đọc. Góc nhọn phía người gửi giống các ứng dụng nhắn tin quen thuộc.
+ */
+@Composable
+private fun ChatBubble(
+    message: ChatMessageItem,
+    showSender: Boolean,
+    onClick: () -> Unit,
+    onSaveAttachment: (com.atbm.app.data.api.AttachmentItem) -> Unit,
+) {
+    val mine = message.isMine
+    val shape = if (mine) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
+                else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val maxBubble = maxWidth * 0.78f
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+        ) {
+            if (showSender) {
+                Text(
+                    message.senderName,
+                    color = if (message.isAnonymous) TextSecondary else AccentCyan,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(start = 10.dp, bottom = 2.dp, top = 4.dp),
+                )
+            }
+            Surface(
+                shape = shape,
+                color = if (mine) MineBubble else CardDark,
+                border = if (mine) null else androidx.compose.foundation.BorderStroke(1.dp, BorderDark),
+                modifier = Modifier
+                    .widthIn(max = maxBubble)
+                    .clip(shape)
+                    .clickable(onClick = onClick),
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    if (message.isHidden) {
+                        Text(message.content, color = TextSecondary, fontSize = 13.sp,
+                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                    } else {
+                        Text(message.content, color = TextPrimary, fontSize = 14.sp)
+                    }
+                    message.attachment?.let { file ->
+                        TextButton(onClick = { onSaveAttachment(file) }, contentPadding = PaddingValues(0.dp)) {
+                            Text("📎 ${file.filename} · Tải về", fontSize = 13.sp)
+                        }
+                    }
+                    Text(
+                        DisplayText.serverDateTime(message.createdAt).substringAfter(' '),
+                        color = TextSecondary,
+                        fontSize = 10.sp,
+                        modifier = Modifier.align(Alignment.End),
+                    )
+                }
+            }
+        }
+    }
 }

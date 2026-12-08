@@ -5,12 +5,19 @@ import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.atbm.app.ui.components.AppMessageHost
 import com.atbm.app.data.api.ConversationItem
 import com.atbm.app.ui.screens.ChangePasswordScreen
 import com.atbm.app.ui.screens.ChatListScreen
@@ -66,7 +73,18 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = BgDark
                 ) {
-                    AppNavigationRoot()
+                    Box(Modifier.fillMaxSize()) {
+                        AppNavigationRoot()
+                        // Thông báo kết quả thao tác ("Đã đăng bài"...), nổi trên mọi màn hình, tránh bàn phím
+                        AppMessageHost(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .imePadding()
+                                // Nâng lên khỏi thanh tab dưới (Bảng tin) và ô nhập tin nhắn (Trò chuyện)
+                                .padding(start = 12.dp, end = 12.dp, bottom = 88.dp)
+                        )
+                    }
                 }
             }
         }

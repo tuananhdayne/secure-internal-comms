@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.sp
 import com.atbm.app.data.api.ChangePasswordRequest
 import com.atbm.app.data.api.NetworkClient
 import com.atbm.app.ui.components.DisplayText
+import com.atbm.app.ui.components.AppMessages
 import com.atbm.app.ui.theme.*
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -58,7 +59,10 @@ fun ChangePasswordScreen(
                             "Bearer $token", ChangePasswordRequest(current, newPassword)
                         )
                         val newToken = response.body()?.accessToken
-                        if (response.isSuccessful && newToken != null) onDone(newToken)
+                        if (response.isSuccessful && newToken != null) {
+                            AppMessages.success("Đã đổi mật khẩu.")
+                            onDone(newToken)
+                        }
                         else message = serverMessage(response.errorBody()?.string())
                     } catch (e: Exception) {
                         message = DisplayText.networkError(e)

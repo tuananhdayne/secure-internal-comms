@@ -3,7 +3,6 @@ package com.atbm.app.ui.components
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
@@ -74,7 +73,7 @@ fun rememberAttachmentSaver(token: String): (AttachmentItem) -> Unit {
             } catch (e: Exception) {
                 DisplayText.networkError(e)
             }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            if (message == "Đã lưu tệp.") AppMessages.success(message) else AppMessages.error(message)
         }
     }
 

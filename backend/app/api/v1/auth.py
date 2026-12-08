@@ -9,6 +9,7 @@ from app.schemas.auth import ChangePasswordRequest, TokenResponse, UserResponse
 from app.api.deps import get_authenticated_user
 from app.services import passwords
 from app.core.permissions import Perm, has_permission
+from app.services.passwords import TEMP_EXPIRED_MESSAGE, temporary_password_expired
 from app.services.login_throttle import lockout_message, login_throttle
 
 router = APIRouter(tags=["Authentication"])
@@ -52,6 +53,9 @@ def login(
         )
 
     login_throttle.record_success(employee_code)
+
+    if temporary_password_expired(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=TEMP_EXPIRED_MESSAGE)
 
     # Sinh JWT Access Token
     access_token = create_access_token(

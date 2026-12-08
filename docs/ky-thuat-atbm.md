@@ -59,16 +59,69 @@ Phần chứng minh toán học (chữ ký mù, tính không liên kết) xem [s
 | **Ghim chứng chỉ (certificate pinning)** | Bản release: chỉ chấp nhận chuỗi chứng chỉ đi qua ISRG Root X1/X2 (Let's Encrypt) → CA giả hoặc CA do MDM cài không chặn đọc được | `android/app/build.gradle.kts` (sinh `pin-set`) | Đã kiểm tra trong APK release |
 | **TLS 1.2/1.3, HSTS** | Máy chủ thật sau Caddy | `deploy/Caddyfile`, `be/core/middleware.py` | Caddy validate |
 
-## 5. Kiểm soát truy cập & xác thực
+## 5. Phân quyền (kiểm soát truy cập)
+
+### 5.1. Nguyên tắc
+
+| Nguyên tắc | Áp dụng trong hệ thống |
+|---|---|
+| **RBAC — phân quyền theo vai trò, một nguồn duy nhất** | 4 vai trò × 13 quyền khai báo duy nhất trong `be/core/permissions.py`; mọi route API và web kiểm tra bằng `require_permission` / `has_permission`, không so vai trò thủ công |
+| **Đặc quyền tối thiểu (least privilege)** | Mỗi vai trò chỉ có đúng quyền cho công việc: Quản trị viên không dùng app, không gửi tố giác; Ban Giám đốc chỉ thấy *số lượng* hồ sơ |
+| **Biết khi cần biết (need-to-know)** | Chỉ Ban Thanh tra đọc được nội dung tố giác; Quản trị viên vận hành máy chủ nhưng không đọc được |
+| **Tách bạch nhiệm vụ (separation of duties)** | Quản trị viên không tự cấp được quyền Thanh tra cho ai (kể cả mình). Vai trò Thanh tra / Quản trị chỉ cấp, khóa, đặt lại mật khẩu bằng lệnh trên máy chủ (`manage_roles.py`), không qua web |
+| **Kiểm soát kép (dual control)** | Mở danh tính người đăng / nhắn tin ẩn danh bị báo cáo cần **cả Ban Giám đốc và Ban Thanh tra** cùng đồng ý, kèm lý do; thực thi bằng mật mã (khóa chia đôi, mỗi vai trò giữ một phần — mục 1) chứ không chỉ bằng kiểm tra quyền |
+| **Từ chối mặc định & kiểm tra ở máy chủ** | Vai trò lạ không có quyền nào; giao diện ẩn nút chỉ để tiện dùng — máy chủ luôn kiểm tra lại (gọi API trực tiếp vẫn bị 403) |
+| **Giám sát người có đặc quyền** | Thao tác của Thanh tra / Quản trị ghi vào nhật ký thao tác; người xem nhật ký là Ban Giám đốc (không phải chính họ) |
+
+### 5.2. Ma trận quyền theo vai trò
+
+Đúng như `ROLE_PERMISSIONS` trong `be/core/permissions.py` — kiểm thử **từng ô** trong `test_permissions.py`.
+Bảng cùng nội dung, viết cho người dùng: [user-manual.md](user-manual.md) mục 0.
+
+| Mã quyền | Ý nghĩa | Nhân viên | Ban Giám đốc | Ban Thanh tra | Quản trị viên |
+|---|---|:---:|:---:|:---:|:---:|
+| `app.access` | Đăng nhập app, đọc bảng tin | ✅ | ✅ | ✅ | ❌ |
+| `feed.comment` | Bình luận | ✅ | ✅ | ✅ | ❌ |
+| `feed.post` | Đăng bài (kể cả ẩn danh) | ✅ | ✅ | ✅ | ✅ (trên web) |
+| `feed.pin` | Ghim bài, gửi cho mọi phòng ban, yêu cầu xác nhận đã đọc | ❌ | ✅ | ❌ | ✅ |
+| `chat.use` | Trò chuyện riêng / nhóm | ✅ | ✅ | ✅ | ❌ |
+| `whistle.submit` | Xin chữ ký mù để gửi tố giác | ✅ | ✅ | ✅ | ❌ |
+| `identity.approve` | Đồng ý mở danh tính nội dung ẩn danh bị báo cáo | ❌ | ✅ | ✅ | ❌ |
+| `web.portal` | Đăng nhập cổng web | ❌ | ✅ | ✅ | ✅ |
+| `case.manage` | **Đọc nội dung tố giác**, trao đổi, đổi trạng thái | ❌ | ❌ | ✅ | ❌ |
+| `case.stats` | Thống kê số lượng hồ sơ (không nội dung) | ❌ | ✅ | ✅ | ❌ |
+| `audit.view` | Xem nhật ký thao tác | ❌ | ✅ | ❌ | ❌ |
+| `user.manage` | Tạo, khóa / mở khóa, đổi phòng ban tài khoản Nhân viên & Ban Giám đốc | ❌ | ❌ | ❌ | ✅ |
+| `post.manage` | Quản lý bảng tin trên web (xóa mọi bài) | ❌ | ❌ | ❌ | ✅ |
+
+Ghi chú: người gửi tố giác không cần đăng nhập để **theo dõi** hồ sơ — quyền truy cập hồ sơ ẩn danh dựa trên
+việc nắm mã hồ sơ 128 bit và khóa riêng của hồ sơ trên điện thoại (mục 1–2), không dựa trên tài khoản.
+
+### 5.3. Phân quyền theo đối tượng (ngoài vai trò)
+
+Có quyền theo vai trò chưa đủ — máy chủ còn kiểm tra **quan hệ giữa người dùng và đối tượng**:
+
+| Quy tắc | Vị trí mã | Kiểm chứng |
+|---|---|---|
+| Chỉ **người đăng** hoặc **Quản trị viên** xóa được bài | `be/models/identified.py` (`can_delete_post`), `be/services/posts.py` | `test_officer_cannot_delete_post_of_another_user_from_web`, `test_officer_cannot_create_or_delete_posts_via_web` |
+| Bài gửi cho phòng ban: người phòng khác **không thấy**, không bình luận, không tải tệp đính kèm | `be/services/audience.py`, `be/services/posts.py` | `test_department_post_is_hidden_from_other_departments`, `test_outsider_cannot_comment_on_department_post`, `test_outsider_cannot_download_department_attachment` |
+| Nhân viên chỉ gửi bài cho phòng mình hoặc toàn công ty; bài ẩn danh không gửi theo phòng ban (tránh thu hẹp người đăng) | `be/services/audience.py` | `test_employee_cannot_target_another_department`, `test_anonymous_post_cannot_target_a_department` |
+| Đổi phòng ban có hiệu lực ngay với quyền xem bài | `be/services/departments.py` | `test_department_change_takes_effect_on_post_visibility` |
+| Chỉ người đăng, Ban Giám đốc và Quản trị viên xem được ai đã đọc bài | `be/services/read_receipts.py` | `test_employee_cannot_see_who_read_another_post` |
+| Chỉ **người đăng bài** mới đính kèm tệp vào bài | `be/services/posts.py` | `test_only_author_can_attach` |
+| Trò chuyện nhóm: chỉ thành viên đọc được; rời nhóm / bị xóa khỏi nhóm thì mất quyền đọc cả tin lẫn tệp; chỉ **chủ nhóm** xóa thành viên, ẩn tin; chủ nhóm rời đi thì quyền chủ nhóm chuyển cho người khác | `be/services/chat.py` | `test_member_who_left_cannot_read_group`, `test_removed_member_loses_access_to_chat_file`, `test_non_owner_cannot_remove_member`, `test_ownership_moves_when_owner_leaves` |
+| Tải tệp bằng chứng: phải có quyền `case.manage`; Quản trị viên không tải được dù biết đường dẫn | `be/api/admin_web.py`, `be/api/v1/officer.py` | `test_evidence_download_requires_case_permission`, `test_system_admin_forbidden_from_compliance_cases` |
+| Quản trị viên chỉ quản lý tài khoản Nhân viên & Ban Giám đốc; tài khoản Thanh tra / Quản trị trả 403 trên web | `be/core/permissions.py` (`WEB_ASSIGNABLE_ROLES`), `be/api/admin_web.py` | `test_permissions.py` |
+| Chưa đổi mật khẩu khởi tạo thì **mọi** chức năng bị chặn | `be/api/deps.py` (`get_current_user`) | `test_features_are_blocked_until_initial_password_is_changed` |
+
+### 5.4. Xác thực
 
 | Kỹ thuật | Áp dụng ở chức năng | Vị trí mã | Kiểm chứng |
 |---|---|---|---|
-| **Ma trận phân quyền tập trung (RBAC)** | Mọi route app và web kiểm tra quyền theo vai trò (Nhân viên, Ban Giám đốc, Ban Thanh tra, Quản trị viên); Quản trị viên **không** xem được hồ sơ tố giác, không gửi tố giác | `be/core/permissions.py`, `be/api/deps.py` | `test_permissions.py` |
-| **Tách bạch nhiệm vụ** | Vai trò Thanh tra / Quản trị chỉ cấp, khóa, đặt lại mật khẩu bằng lệnh trên máy chủ (`manage_roles.py`), không qua web | `backend/scripts/manage_roles.py`, `be/api/admin_web.py` | `test_permissions.py` |
 | **Chống dò mật khẩu** | Sai 5 lần → tạm khóa đăng nhập 15 phút (app và web) | `be/services/login_throttle.py` | `test_login_throttle.py` |
-| **Mật khẩu tạm** | Tài khoản do Quản trị viên / người vận hành tạo hoặc đặt lại: bắt đổi ở lần đăng nhập đầu (mọi chức năng bị chặn tới khi đổi), hết hạn sau 72 giờ, đặt lại thì thu hồi phiên cũ | `be/services/passwords.py`, `be/api/deps.py` | `test_temporary_password.py` |
+| **Mật khẩu tạm** | Tài khoản do Quản trị viên / người vận hành tạo hoặc đặt lại: bắt đổi ở lần đăng nhập đầu, hết hạn sau 72 giờ, đặt lại thì thu hồi phiên cũ → người cấp không biết mật khẩu thật | `be/services/passwords.py`, `be/api/deps.py` | `test_temporary_password.py` |
 | **Chính sách mật khẩu** | Đổi mật khẩu: ≥ 8 ký tự, có chữ và số, khác mật khẩu cũ, không chứa mã nhân viên | `be/services/passwords.py` | `test_weak_password_is_rejected` |
-| **Chỉ người đăng hoặc Quản trị viên xóa bài** | Bảng tin | `be/models/identified.py` (`can_delete_post`) | `test_admin_web.py` |
+| **Phiên có thể thu hồi** | JWT 15 phút + `token_version` (mục 1); cookie phiên web | `be/core/security.py`, `be/api/admin_web.py` | `test_changing_password_revokes_old_tokens` |
 | **Cổng quản trị chỉ mạng nội bộ** | `/admin` và API giải mã của Thanh tra trả 404 khi truy cập từ Internet; API cho app vẫn mở để nộp qua 4G | `deploy/Caddyfile` | Caddy chạy thử (cả kiểu lách `../`, `%2e%2e`) |
 
 ## 6. Bảo vệ ứng dụng web & máy chủ

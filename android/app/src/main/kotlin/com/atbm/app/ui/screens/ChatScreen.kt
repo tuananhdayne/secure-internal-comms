@@ -119,7 +119,7 @@ fun ChatScreen(
                 )
             }
         ) { padding ->
-            Column(modifier = Modifier.fillMaxSize().padding(padding).imePadding().padding(12.dp)) {
+            Column(modifier = Modifier.fillMaxSize().padding(padding).padding(12.dp)) {
                 statusMessage?.let { Text(it, color = AccentAmber, fontSize = 12.sp) }
                 LazyColumn(
                     state = listState,

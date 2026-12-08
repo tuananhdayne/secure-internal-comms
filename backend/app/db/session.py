@@ -50,6 +50,7 @@ def get_db() -> Generator[Session, None, None]:
 _ADDED_COLUMNS = (
     ("case_messages", "officer_copy", "TEXT"),
     ("users", "must_change_password", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("users", "token_version", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 

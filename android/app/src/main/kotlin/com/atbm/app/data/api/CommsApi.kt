@@ -37,7 +37,7 @@ interface CommsApi {
     suspend fun changePassword(
         @Header("Authorization") bearerToken: String,
         @Body request: ChangePasswordRequest
-    ): Response<Unit>
+    ): Response<TokenResponse>  // token mới: mọi token cũ mất hiệu lực sau khi đổi mật khẩu
 
     @GET("api/v1/auth/me")
     suspend fun getProfile(@Header("Authorization") bearerToken: String): Response<UserProfile>

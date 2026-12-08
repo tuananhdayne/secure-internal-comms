@@ -23,9 +23,10 @@ def get_password_hash(password: str) -> str:
 def create_access_token(
     subject: str,
     role: str,
-    expires_delta: Optional[timedelta] = None
+    expires_delta: Optional[timedelta] = None,
+    version: int = 0,
 ) -> str:
-    """Tạo JWT Access Token chứa subject (user_id/employee_code) và role."""
+    """Tạo JWT Access Token chứa subject (user_id), role và phiên bản token của tài khoản."""
     now = datetime.now(timezone.utc)
     if expires_delta:
         expire = now + expires_delta
@@ -37,6 +38,7 @@ def create_access_token(
         "role": role,
         "exp": expire,
         "iat": now,
+        "ver": version,
     }
     encoded_jwt = jwt.encode(
         to_encode,
@@ -44,6 +46,11 @@ def create_access_token(
         algorithm=settings.JWT_ALGORITHM
     )
     return encoded_jwt
+
+
+def token_is_current(payload: dict[str, Any], token_version: int) -> bool:
+    """Token còn hiệu lực với tài khoản: chưa đổi mật khẩu kể từ lúc cấp."""
+    return payload.get("ver", 0) == token_version
 
 
 def decode_access_token(token: str) -> Optional[dict[str, Any]]:

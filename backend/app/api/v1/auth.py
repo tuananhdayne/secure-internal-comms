@@ -56,7 +56,8 @@ def login(
     # Sinh JWT Access Token
     access_token = create_access_token(
         subject=str(user.id),
-        role=user.role
+        role=user.role,
+        version=user.token_version,
     )
 
     return TokenResponse(
@@ -75,11 +76,19 @@ def read_current_user(
     return UserResponse.model_validate(current_user)
 
 
-@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/change-password", response_model=TokenResponse)
 def change_password(
     request: ChangePasswordRequest,
     current_user: User = Depends(get_authenticated_user),
     db: Session = Depends(get_db)
-) -> None:
-    """Người dùng tự đổi mật khẩu của mình."""
+) -> TokenResponse:
+    """Người dùng tự đổi mật khẩu. Mọi token cũ mất hiệu lực; trả token mới cho phiên đang dùng."""
     passwords.change_password(db, current_user, request.current_password, request.new_password)
+    return TokenResponse(
+        access_token=create_access_token(
+            subject=str(current_user.id), role=current_user.role, version=current_user.token_version
+        ),
+        token_type="bearer",
+        role=current_user.role,
+        must_change_password=False,
+    )

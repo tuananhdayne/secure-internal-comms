@@ -4,7 +4,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, token_is_current
 from app.db.session import get_db
 from app.models.identified import User
 from app.core.permissions import has_permission
@@ -43,7 +43,7 @@ def get_authenticated_user(
         raise credentials_exception
 
     user = db.query(User).filter(User.id == user_id).first()
-    if user is None:
+    if user is None or not token_is_current(payload, user.token_version):
         raise credentials_exception
 
     if not user.is_active:

@@ -206,40 +206,61 @@ class StoredEvidence:
     mime_type: str
 
 
-async def store_uploads(files: Iterable[UploadFile]) -> List[StoredEvidence]:
-    """Lưu các tệp tải lên và trả về thông tin đã chuẩn hóa (theo thứ tự gửi lên)."""
-    target_dir = settings.uploads_path / "evidences"
-    target_dir.mkdir(parents=True, exist_ok=True)
+@dataclass(frozen=True)
+class PreparedEvidence:
+    """Tệp đã đọc + làm sạch trong bộ nhớ, CHƯA mã hóa / ghi đĩa."""
+    content: bytes
+    original_name: str
+    sha256: str
+    mime_type: str
+
+
+async def prepare_uploads(files: Iterable[UploadFile]) -> List[PreparedEvidence]:
+    """Đọc (có giới hạn), tẩy EXIF, chuẩn hóa tên/MIME và tính SHA-256 — không ghi gì xuống đĩa.
+
+    Tách khỏi bước ghi để route kiểm chữ ký mù TRƯỚC khi mã hóa + ghi đĩa: người không có chữ ký
+    hợp lệ không khiến máy chủ tốn CPU mã hóa / ghi hàng trăm MB (red team 12/2026).
+    """
     uploads = list(files)
     if len(uploads) > settings.MAX_EVIDENCE_FILES:
         raise EvidenceRejected(f"Tối đa {settings.MAX_EVIDENCE_FILES} tệp bằng chứng cho mỗi hồ sơ.")
     max_bytes = settings.MAX_EVIDENCE_FILE_MB * 1024 * 1024
+    prepared: List[PreparedEvidence] = []
+    for upload in uploads:
+        content = await _read_limited(upload, max_bytes)
+        if not content:
+            continue
+        if _looks_like_image(upload):
+            content = _strip_exif_if_present(content, upload.filename)
+        original_name = sanitize_filename(upload.filename)
+        mime = sanitize_mime(upload.content_type)
+        if mime == DEFAULT_MIME and _PLACEHOLDER_NAME.match(original_name):
+            mime = PLACEHOLDER_MIME
+        prepared.append(PreparedEvidence(content, original_name, hashlib.sha256(content).hexdigest(), mime))
+    return prepared
+
+
+def persist_uploads(prepared: Iterable[PreparedEvidence]) -> List[StoredEvidence]:
+    """Mã hóa + ghi đĩa các tệp đã chuẩn bị (gọi sau khi chữ ký hợp lệ)."""
+    target_dir = settings.uploads_path / "evidences"
+    target_dir.mkdir(parents=True, exist_ok=True)
     stored: List[StoredEvidence] = []
     try:
-        for upload in uploads:
-            content = await _read_limited(upload, max_bytes)
-            if not content:
-                continue
-            if _looks_like_image(upload):
-                content = _strip_exif_if_present(content, upload.filename)
-
-            original_name = sanitize_filename(upload.filename)
-            mime = sanitize_mime(upload.content_type)
-            if mime == DEFAULT_MIME and _PLACEHOLDER_NAME.match(original_name):
-                mime = PLACEHOLDER_MIME
+        for item in prepared:
             storage_name = f"{uuid.uuid4().hex}.enc"
             dest = target_dir / storage_name
-            dest.write_bytes(encrypt_blob(content, original_name))
-            stored.append(StoredEvidence(
-                path=dest,
-                file_url=f"{ENCRYPTED_PREFIX}{storage_name}",
-                sha256=hashlib.sha256(content).hexdigest(),
-                mime_type=mime,
-            ))
+            dest.write_bytes(encrypt_blob(item.content, item.original_name))
+            stored.append(StoredEvidence(path=dest, file_url=f"{ENCRYPTED_PREFIX}{storage_name}",
+                                         sha256=item.sha256, mime_type=item.mime_type))
     except Exception:
         discard(stored)
         raise
     return stored
+
+
+async def store_uploads(files: Iterable[UploadFile]) -> List[StoredEvidence]:
+    """Chuẩn bị + lưu luôn (dùng nơi không cần kiểm tra gì xen giữa)."""
+    return persist_uploads(await prepare_uploads(files))
 
 
 def discard(items: Iterable[StoredEvidence]) -> None:

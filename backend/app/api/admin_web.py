@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.config import settings
 from app.core.constants import CaseStatus, Role
 from app.core.permissions import PRIVILEGED_ROLES, WEB_ASSIGNABLE_ROLES, Perm, has_permission
-from app.core.security import create_access_token, decode_access_token, token_is_current, verify_password
+from app.core.security import check_login_password, create_access_token, decode_access_token, token_is_current
 from app.db.session import get_db
 from app.models.anonymous import CaseEvidence, WhistleCase
 from app.models.chat import Attachment
@@ -221,7 +221,7 @@ def login_submit(
         return response
 
     user = db.query(User).filter(User.employee_code == code).first()
-    if not user or not verify_password(password, user.password_hash) or not has_permission(user.role, Perm.WEB_PORTAL):
+    if not check_login_password(user, password) or not has_permission(user.role, Perm.WEB_PORTAL):
         login_throttle.record_failure(code)
         return _render(request, "login.html", current_user=None,
                        error="Mã nhân viên hoặc mật khẩu không chính xác hoặc không có quyền truy cập.")

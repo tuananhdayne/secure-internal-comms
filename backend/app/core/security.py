@@ -20,6 +20,25 @@ def get_password_hash(password: str) -> str:
     return bcrypt.hashpw(password_bytes, salt).decode("utf-8")
 
 
+# Bản băm giả (cùng chi phí bcrypt) để so khi mã nhân viên không tồn tại.
+_DUMMY_HASH: Optional[str] = None
+
+
+def check_login_password(user: Any, plain_password: str) -> bool:
+    """So mật khẩu đăng nhập với thời gian như nhau dù mã nhân viên có tồn tại hay không.
+
+    Lỗi cũ (red team): mã có thật trả lời ~200 ms (chạy bcrypt), mã không có ~3 ms -> đo thời gian là
+    biết mã nào tồn tại (vd. dò ra tài khoản Thanh tra để đoán mật khẩu / cố tình làm khóa).
+    """
+    global _DUMMY_HASH
+    if user is None:
+        if _DUMMY_HASH is None:
+            _DUMMY_HASH = get_password_hash("khong-ton-tai")
+        verify_password(plain_password, _DUMMY_HASH)
+        return False
+    return verify_password(plain_password, user.password_hash)
+
+
 def create_access_token(
     subject: str,
     role: str,

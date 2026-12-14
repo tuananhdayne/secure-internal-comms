@@ -28,7 +28,7 @@ Chứng minh toán học chữ ký mù và tính không liên kết: [security-w
 | 1.9 | PBKDF2 cho mã khẩn cấp | Đọc được mã khẩn cấp từ bộ nhớ máy |
 | 1.10 | JWT ngắn hạn có thể thu hồi | Token bị lộ dùng được mãi, kể cả sau khi đổi mật khẩu |
 | 2.1 | Hai cụm dữ liệu tách biệt | Truy vấn CSDL nối thẳng hồ sơ tố giác với tài khoản |
-| 2.2 | Hạn mức không dấu thời gian | Ghép giờ xin chữ ký với giờ nộp hồ sơ để lộ người gửi |
+| 2.2 | Hạn mức không dấu thời gian, trừ lượt nguyên tử | Ghép giờ xin chữ ký với giờ nộp hồ sơ; vượt hạn mức bằng yêu cầu đồng thời |
 | 2.3 | Làm tròn thời gian nhận hồ sơ | Như trên, qua thời điểm lưu hồ sơ |
 | 2.4 | Trễ ngẫu nhiên + kết nối TLS riêng | Ghép hai yêu cầu liên tiếp trên mạng / log |
 | 2.5 | Không lưu, không chuyển IP | Log máy chủ / proxy cho biết máy nào gửi tố giác |
@@ -54,14 +54,15 @@ Chứng minh toán học chữ ký mù và tính không liên kết: [security-w
 | 5.4 | Tách bạch nhiệm vụ | Quản trị viên tự cấp quyền Thanh tra cho mình để đọc tố giác |
 | 5.5 | Kiểm soát kép mở danh tính | Một vai trò đơn phương lật mặt người ẩn danh |
 | 5.6 | Phân quyền theo đối tượng | Có đúng vai trò nhưng truy cập dữ liệu không phải của mình |
-| 5.7 | Chống dò mật khẩu | Thử mật khẩu hàng loạt (brute-force) |
+| 5.7 | Chống dò mật khẩu, thời gian đăng nhập như nhau | Thử mật khẩu hàng loạt; dò mã nhân viên có tồn tại qua thời gian phản hồi |
 | 5.8 | Mật khẩu tạm 72 giờ | Người cấp tài khoản biết và dùng mật khẩu của nhân viên |
 | 5.9 | Chính sách mật khẩu | Mật khẩu yếu bị đoán |
 | 5.10 | Cổng quản trị chỉ mạng nội bộ | Tấn công cổng quản trị và API giải mã từ Internet |
 | 6.1 | Header bảo mật | Clickjacking, đoán sai kiểu tệp, lộ địa chỉ qua Referer |
 | 6.2 | CSP sandbox cho tệp bằng chứng | Tệp bằng chứng độc hại chạy script trong phiên của Thanh tra |
 | 6.3 | Không phục vụ tĩnh `/uploads` | Tải bằng chứng bằng đường dẫn trực tiếp, không qua kiểm tra quyền |
-| 6.4 | Giới hạn kích thước, số tệp | Làm đầy ổ đĩa / treo máy chủ bằng tệp lớn |
+| 6.4 | Giới hạn kích thước, số tệp; kiểm chữ ký trước khi xử lý tệp | Làm đầy ổ đĩa / treo máy chủ bằng tệp lớn, kể cả khi không có chữ ký hợp lệ |
+| 6.4b | Giới hạn tần suất nội dung có tên | Spam bình luận / tin nhắn / bài, tràn thông báo |
 | 6.5 | Thông báo web theo mã cố định | Link giả mạo hiện thông báo lừa đảo trên trang quản trị |
 | 6.6 | Nhật ký thao tác | Người có đặc quyền lạm quyền mà không để lại dấu vết |
 | 6.7 | Kiểm tra cấu hình trước khi chạy | Triển khai với khóa mặc định, tài khoản demo, tài liệu API mở |
@@ -82,7 +83,8 @@ Chứng minh toán học chữ ký mù và tính không liên kết: [security-w
 - **Nếu không áp dụng:** Quản trị viên có quyền root (hoặc kẻ chiếm máy chủ) sửa mô tả, tráo ảnh bằng chứng sau khi hồ sơ đã nộp — làm sai lệch hoặc vô hiệu hóa tố giác mà không ai phát hiện.
 - **Áp dụng ở:** gửi tố giác. Băm của tiêu đề, mô tả và từng tệp bằng chứng nằm trong thông điệp được ký mù; sửa 1 byte là chữ ký không còn khớp.
 - **Mã nguồn:** `and/domain/submission/WhistleblowerSubmission.kt`, `be/services/evidence.py`.
-- **Kiểm chứng:** kịch bản 3 (đổi 1 byte tệp hoặc sửa mô tả → HTTP 400; hồ sơ nguyên vẹn → 201).
+- **Tách trường rõ ràng:** thông điệp nối các trường bằng `|`; máy chủ từ chối trường chứa `|` để một chuỗi byte không thể ứng với hai cách tách trường khác nhau.
+- **Kiểm chứng:** kịch bản 3 (đổi 1 byte tệp hoặc sửa mô tả → HTTP 400; hồ sơ nguyên vẹn → 201); `test_signed_fields_containing_separator_are_rejected`.
 
 ### 1.3. ECIES (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
 - **Nếu không áp dụng:** nội dung tố giác nằm dạng rõ trong CSDL → Quản trị viên, người sao lưu, kẻ chiếm máy chủ đọc được — kể cả khi tố giác nói về chính họ.
@@ -144,9 +146,10 @@ Chứng minh toán học chữ ký mù và tính không liên kết: [security-w
 
 ### 2.2. Hạn mức xin chữ ký không lưu thời điểm
 - **Nếu không áp dụng:** không hạn mức → một nhân viên xin chữ ký vô hạn để spam; hạn mức có lưu giờ xin → ghép giờ xin ký (biết người) với giờ nộp hồ sơ (biết hồ sơ) là lộ người gửi.
-- **Áp dụng ở:** tối đa 5 lần xin chữ ký mù / tuần / nhân viên; bảng hạn mức chỉ có bộ đếm.
-- **Mã nguồn:** `be/api/v1/compliance.py`, `be/core/config.py` (`WEEKLY_BLIND_SIGN_QUOTA`).
-- **Kiểm chứng:** kịch bản 2.
+- **Nếu trừ lượt không nguyên tử:** gửi nhiều yêu cầu **cùng lúc** thì các yêu cầu cùng đọc thấy số lượt cũ và cùng được duyệt — red team 12/2026 lấy được 15 chữ ký trong một tuần (hạn mức 5) bằng 20 yêu cầu đồng thời.
+- **Áp dụng ở:** tối đa 5 lần xin chữ ký mù / tuần / nhân viên; bảng hạn mức chỉ có bộ đếm. Trừ lượt bằng **một câu lệnh nguyên tử** (`UPDATE … SET n = n + 1 WHERE n < 5`), dùng chung cho hạn mức đăng ẩn danh 5/ngày; yêu cầu sai định dạng không mất lượt.
+- **Mã nguồn:** `be/services/quota.py` (`consume_quota`), `be/api/v1/compliance.py`, `be/services/anonymity.py`, `be/core/config.py` (`WEEKLY_BLIND_SIGN_QUOTA`).
+- **Kiểm chứng:** kịch bản 2; `test_blind_sign_quota_holds_under_concurrent_requests`, `test_anonymous_post_quota_holds_under_concurrent_requests` (gửi đồng thời thật bằng nhiều luồng).
 
 ### 2.3. Làm tròn thời gian nhận hồ sơ (time-bucketing)
 - **Nếu không áp dụng:** thời điểm nhận hồ sơ chính xác tới giây cho phép đối chiếu với log đăng nhập / log mạng để thu hẹp người gửi.
@@ -184,7 +187,7 @@ Chứng minh toán học chữ ký mù và tính không liên kết: [security-w
 
 ### 3.1. SQLCipher + Android Keystore
 - **Nếu không áp dụng:** điện thoại bị mất, bị mượn, bị trích xuất dữ liệu → đọc được danh sách tố giác đã gửi và khóa đọc phản hồi.
-- **Áp dụng ở:** kho "Tố giác của tôi" là CSDL mã hóa SQLCipher; khóa 32 byte ngẫu nhiên riêng từng máy, bọc bằng khóa AES-256-GCM nằm trong Keystore (không trích xuất được).
+- **Áp dụng ở:** kho "Tố giác của tôi" là CSDL mã hóa SQLCipher; khóa 32 byte ngẫu nhiên riêng từng máy, bọc bằng khóa AES-256-GCM nằm trong Keystore (không trích xuất được). Kho chứa: mã hồ sơ, chuyên mục, tiêu đề, **mô tả đã gửi**, khóa riêng của hồ sơ, trạng thái, và **bản sao các tin người tố giác đã gửi** (tin mã hóa tới khóa Ban Thanh tra nên chính người gửi không giải mã lại được — giữ bản sao để đọc lại khi trao đổi nhiều lượt). Tin của Ban Thanh tra không lưu: mỗi lần mở tải bản mã về và giải mã lại. Máy chủ chỉ có bản mã.
 - **Mã nguồn:** `and/data/db/SecureVaultDatabase.kt`, `and/data/db/VaultKey.kt`.
 - **Kiểm chứng:** thử trên máy.
 
@@ -227,8 +230,9 @@ Chứng minh toán học chữ ký mù và tính không liên kết: [security-w
 ### 3.8. Thông báo trung tính
 - **Nếu không áp dụng:** thông báo "Tố giác #984047 có cập nhật mới — Ban Thanh tra đã gửi tin nhắn" hiện trên màn hình khóa → ai liếc điện thoại cũng biết chủ máy là người tố giác; mã `#984047` trùng mã trên cổng web → người có quyền xem hồ sơ ghép được người với hồ sơ.
 - **Áp dụng ở:** khi Thanh tra phản hồi: chỉ một thông báo "Cổng Nội Bộ — Bạn có thông báo mới", không mã hồ sơ, ẩn hoàn toàn trên màn hình khóa (`VISIBILITY_SECRET`), không bật pop-up.
-- **Mã nguồn:** `and/domain/notification/CaseNotificationManager.kt`.
-- **Kiểm chứng:** `NeutralNotificationTest.kt`; thử trên máy ảo có PIN.
+- **Lưu ý Android 13+:** app phải **xin quyền gửi thông báo** lúc chạy (xin khi vào bảng tin) — trước 12/2026 app không xin nên trên máy thật thông báo không bao giờ hiện. Nhắc trong app (thẻ xanh trên bảng tin) cũng trung tính: "Có N cập nhật mới trong mục Hồ sơ".
+- **Mã nguồn:** `and/domain/notification/CaseNotificationManager.kt`, `and/MainActivity.kt` (`RequestNotificationPermissionOnce`).
+- **Kiểm chứng:** `NeutralNotificationTest.kt`; thử trên máy ảo có PIN và trên máy thật Samsung SM-X710 (Android 16).
 
 ### 3.9. Chặn sao lưu & chuyển máy
 - **Nếu không áp dụng:** Android sao lưu dữ liệu app lên đám mây, hoặc chép sang máy mới khi chuyển máy (Android 12+ vẫn chuyển máy dù `allowBackup=false`) → kho tố giác tồn tại ở nơi người dùng không kiểm soát.
@@ -328,7 +332,8 @@ Chứng minh toán học chữ ký mù và tính không liên kết: [security-w
 
 | Quy tắc | Mã nguồn | Kiểm chứng |
 |---|---|---|
-| Chỉ **người đăng** hoặc **Quản trị viên** xóa được bài | `be/models/identified.py` (`can_delete_post`) | `test_officer_cannot_delete_post_of_another_user_from_web`, `test_officer_cannot_create_or_delete_posts_via_web` |
+| Chỉ **người đăng** hoặc **Quản trị viên** xóa được bài; bài ẩn danh không lưu người đăng nên chỉ Quản trị viên xóa | `be/models/identified.py` (`can_delete_post`) | `test_officer_cannot_delete_post_of_another_user_from_web`, `test_officer_cannot_create_or_delete_posts_via_web` |
+| Bài phòng khác: xem / báo cáo / **xóa** đều trả 404 như không tồn tại (xóa từng trả 403 → dò được bài nào tồn tại) | `be/services/posts.py` (`delete_post`) | `test_delete_does_not_reveal_posts_of_other_departments` |
 | Bài gửi cho phòng ban: người phòng khác không thấy, không bình luận, không tải tệp | `be/services/audience.py`, `be/services/posts.py` | `test_department_post_is_hidden_from_other_departments`, `test_outsider_cannot_comment_on_department_post`, `test_outsider_cannot_download_department_attachment` |
 | Nhân viên chỉ gửi bài cho phòng mình hoặc toàn công ty; bài ẩn danh không gửi theo phòng ban (tránh thu hẹp người đăng) | `be/services/audience.py` | `test_employee_cannot_target_another_department`, `test_anonymous_post_cannot_target_a_department` |
 | Đổi phòng ban có hiệu lực ngay với quyền xem bài | `be/services/departments.py` | `test_department_change_takes_effect_on_post_visibility` |
@@ -339,13 +344,14 @@ Chứng minh toán học chữ ký mù và tính không liên kết: [security-w
 
 ### 5.7. Chống dò mật khẩu
 - **Nếu không áp dụng:** kẻ tấn công thử hàng nghìn mật khẩu mỗi phút vào tài khoản Thanh tra (biết trước mã nhân viên) cho tới khi trúng.
-- **Áp dụng ở:** đăng nhập app và web: sai 5 lần → tạm khóa 15 phút; khóa cả khi lần sau nhập đúng.
-- **Mã nguồn:** `be/services/login_throttle.py`.
-- **Kiểm chứng:** `test_login_throttle.py`.
+- **Nếu thời gian phản hồi khác nhau:** mã có thật mất ~200 ms (chạy bcrypt), mã không có ~3 ms → đo thời gian là lập được danh sách tài khoản thật (vd. tài khoản Thanh tra) để dò mật khẩu hay cố tình làm khóa.
+- **Áp dụng ở:** đăng nhập app và web: sai 5 lần → tạm khóa 15 phút; khóa cả khi lần sau nhập đúng. Mã không tồn tại vẫn so bcrypt với một bản băm giả → thời gian như nhau (~203 ms cả hai, đo lại sau khi sửa).
+- **Mã nguồn:** `be/services/login_throttle.py`, `be/core/security.py` (`check_login_password`).
+- **Kiểm chứng:** `test_login_throttle.py`, `test_login_runs_bcrypt_even_for_unknown_employee_code`.
 
 ### 5.8. Mật khẩu tạm (bắt đổi lần đầu, hết hạn 72 giờ)
 - **Nếu không áp dụng:** Quản trị viên — người gõ mật khẩu khi tạo tài khoản — biết mật khẩu của nhân viên mãi mãi, đăng nhập thay họ để đọc trò chuyện, đăng bài mạo danh, dùng hết lượt tố giác của họ. Người chạy lệnh đặt lại mật khẩu trên máy chủ cũng vậy.
-- **Áp dụng ở:** tài khoản do Quản trị viên tạo trên web, và `manage_roles.py create` / `reset-password`: bắt đổi ở lần đăng nhập đầu (mọi chức năng bị chặn tới khi đổi), mật khẩu tạm hết hạn sau 72 giờ, đặt lại thì thu hồi mọi phiên cũ.
+- **Áp dụng ở:** tài khoản do Quản trị viên tạo trên web, **Quản trị viên đặt lại mật khẩu trên web** (chỉ Nhân viên / Ban Giám đốc), và `manage_roles.py create` / `reset-password`: bắt đổi ở lần đăng nhập đầu (mọi chức năng bị chặn tới khi đổi), mật khẩu tạm hết hạn sau 72 giờ, đặt lại thì thu hồi mọi phiên cũ.
 - **Mã nguồn:** `be/services/passwords.py`, `be/api/deps.py`, `be/api/v1/auth.py`, `be/api/admin_web.py`.
 - **Kiểm chứng:** `test_temporary_password.py`.
 
@@ -385,9 +391,15 @@ Chứng minh toán học chữ ký mù và tính không liên kết: [security-w
 
 ### 6.4. Giới hạn kích thước và số tệp
 - **Nếu không áp dụng:** gửi liên tục tệp hàng GB làm đầy ổ đĩa, treo máy chủ (từ chối dịch vụ).
-- **Áp dụng ở:** nộp bằng chứng tối đa 10 tệp × 50 MB → vượt thì HTTP 413; Caddy giới hạn thêm kích thước yêu cầu.
-- **Mã nguồn:** `be/core/config.py`, `be/services/evidence.py`, `deploy/Caddyfile`.
-- **Kiểm chứng:** `test_oversized_evidence_is_rejected_with_413`, `test_too_many_evidence_files_is_rejected_with_413`.
+- **Áp dụng ở:** nộp bằng chứng tối đa 10 tệp × 50 MB → vượt thì HTTP 413; Caddy giới hạn thêm kích thước yêu cầu. Kênh nộp hồ sơ không cần đăng nhập nên **kiểm chữ ký mù trước** rồi mới mã hóa + ghi tệp xuống đĩa (trước 12/2026 làm ngược lại: người gửi chữ ký giả vẫn khiến máy chủ mã hóa, ghi hàng trăm MB). Không giới hạn được theo IP vì hệ thống cố ý không biết IP người tố giác — đánh đổi có chủ đích.
+- **Mã nguồn:** `be/core/config.py`, `be/services/evidence.py` (`prepare_uploads` / `persist_uploads`), `be/api/v1/anonymous.py`, `deploy/Caddyfile`.
+- **Kiểm chứng:** `test_oversized_evidence_is_rejected_with_413`, `test_too_many_evidence_files_is_rejected_with_413`, `test_evidence_is_not_encrypted_or_written_when_signature_is_invalid`.
+
+### 6.4b. Giới hạn tần suất nội dung có tên
+- **Nếu không áp dụng:** một tài khoản gửi liên tục hàng trăm bình luận / tin nhắn / bài → spam bảng tin, phình CSDL, tràn thông báo của người khác (red team gửi 25 bình luận liên tiếp đều được nhận).
+- **Áp dụng ở:** mỗi người tối đa 5 bài, 10 bình luận, 30 tin nhắn mỗi phút → vượt thì HTTP 429. Nội dung ẩn danh không lưu người gửi nên dùng hạn mức theo ngày (mục 2.2).
+- **Mã nguồn:** `be/services/quota.py` (`ensure_rate_limit`), `be/services/posts.py`, `be/services/chat.py`.
+- **Kiểm chứng:** `test_named_comments_are_rate_limited`, `test_named_posts_are_rate_limited`.
 
 ### 6.5. Thông báo trên web theo mã cố định
 - **Nếu không áp dụng:** trang hiển thị chữ lấy từ địa chỉ URL → kẻ xấu gửi link `.../admin/users?ok=Hãy gọi số 09xx để xác minh tài khoản`, thông báo lừa đảo hiện ngay trên trang quản trị thật.
@@ -429,3 +441,7 @@ Chứng minh toán học chữ ký mù và tính không liên kết: [security-w
 | Khóa trên cùng máy chủ | Người có toàn quyền máy chủ lấy được khóa Ban Thanh tra và các KEK (mô phỏng KMS bằng tệp) | Máy chủ đặt tại tổ chức, mã hóa ổ đĩa, SSH chỉ bằng khóa, quyền tệp 600 | HSM / KMS; mỗi Thanh tra giữ khóa riêng |
 | Đổi CA gốc Let's Encrypt | Pin cũ không khớp → app mất kết nối | Pin tự hết hạn sau 1 năm; hướng dẫn build lại trong [deploy.md](deploy.md) mục 6 | Ghim thêm khóa riêng của máy chủ làm dự phòng |
 | Tố giác chỉ lưu trên một máy | Đổi máy / gỡ app thì không theo dõi được hồ sơ cũ | Đánh đổi có chủ đích: không có bản sao nào ngoài điện thoại | Xuất mã khôi phục do người dùng tự giữ |
+| Bản sao tin đã gửi trên máy | Ai mở được app trên máy đó đọc được cả tin người tố giác đã gửi (không chỉ tiêu đề) | Kho SQLCipher + Keystore; xóa nhanh dữ liệu khi bị ép mở máy | Khóa riêng mục "Hồ sơ" bằng vân tay / mã PIN |
+| Lịch sử nhóm chat | Người mới được thêm vào nhóm đọc được tin nhắn trước khi họ vào (như Zalo, Slack) | Chỉ thành viên thêm người; rời nhóm là mất quyền đọc | Tùy chọn "ẩn lịch sử với thành viên mới" |
+| Danh bạ nhân viên | Mọi nhân viên xem được họ tên, mã, phòng ban của nhau (cần để chọn người chat) | Không có số điện thoại, email, vai trò đặc quyền | Chỉ hiện người cùng phòng / tìm theo tên đầy đủ |
+| Giới hạn tần suất theo người, không theo IP | Kênh nộp hồ sơ ẩn danh (không đăng nhập) không giới hạn được theo IP — chống ẩn danh | Kiểm chữ ký trước khi xử lý tệp; Caddy giới hạn kích thước; hạn mức chữ ký 5/tuần | Proof-of-work nhẹ trên app trước khi nộp |

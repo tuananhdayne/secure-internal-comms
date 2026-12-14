@@ -12,6 +12,7 @@ from app.models.identified import PostAckRequirement, PostAudience, Comment, Pos
 from app.schemas.posts import (
     CommentResponse, PostCreate, PostDetailResponse, PostResponse, ReportedPostResponse, RevealedAuthor
 )
+from app.services import quota
 from app.services import attachments as attachment_service
 from app.services import audience, read_receipts
 from app.services.audit import Action, record as audit
@@ -128,6 +129,8 @@ def create_post(db: Session, author: User, post_in: PostCreate) -> PostResponse:
         )
     if post_in.is_pinned and post_in.is_anonymous:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Bài ẩn danh không được ghim.")
+    if not post_in.is_anonymous:  # bài ẩn danh đã có hạn mức 5/ngày
+        quota.ensure_rate_limit(db, Post, "author_id", author.id, quota.POSTS_PER_WINDOW, "đăng bài")
 
     if post_in.is_anonymous and (post_in.audience_departments or post_in.requires_ack):
         raise HTTPException(
@@ -173,7 +176,9 @@ def remove_post(db: Session, post: Post, actor: User) -> None:
 
 
 def delete_post(db: Session, actor: User, post_id: int) -> None:
-    remove_post(db, _require_post(db, post_id), actor)
+    # Kiểm phạm vi trước quyền sở hữu: bài phòng ban khác trả 404 (như xem / báo cáo), không phải 403
+    # — tránh dùng lệnh xóa để dò bài nào tồn tại ở phòng khác (red team 12/2026).
+    remove_post(db, _require_post(db, post_id, actor), actor)
 
 
 def save_comment(db: Session, post_id: int, author: User, content: str) -> Comment:
@@ -187,6 +192,7 @@ def save_comment(db: Session, post_id: int, author: User, content: str) -> Comme
 
 def add_comment(db: Session, author: User, post_id: int, content: str) -> CommentResponse:
     _require_post(db, post_id, author)
+    quota.ensure_rate_limit(db, Comment, "author_id", author.id, quota.COMMENTS_PER_WINDOW, "bình luận")
     response = CommentResponse.model_validate(save_comment(db, post_id, author, content.strip()))
     response.author_name = author.full_name
     return response

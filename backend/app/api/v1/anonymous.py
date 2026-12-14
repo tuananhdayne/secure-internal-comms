@@ -99,6 +99,10 @@ async def submit_anonymous_case(
         case_token=token,
         case_public_key=case_public_key.strip(),
     )
+    # Thông điệp ký mù nối các trường bằng "|": trường chứa "|" làm cách tách trường nhập nhằng
+    # (cùng chuỗi byte, khác nội dung). App chỉ gửi hex / mã cố định nên không bao giờ có "|".
+    if any("|" in value for value in fields.values()):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Dữ liệu hồ sơ chứa ký tự không hợp lệ.")
     message = payload_message(**fields, evidence_file_hashes=[item.sha256 for item in prepared])
     raw_sig = unblinded_signature.strip()
     try:

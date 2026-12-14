@@ -103,3 +103,62 @@ def test_evidence_is_not_encrypted_or_written_when_signature_is_invalid(monkeypa
     assert resp.json()["detail"] == anonymous_route.ERR_SIG_INVALID
     after = set((settings.uploads_path / "evidences").glob("*")) if (settings.uploads_path / "evidences").exists() else set()
     assert after == before
+
+
+# ----- Phát hiện của subagent red team -----
+
+def _employee_in(department: str) -> dict:
+    code = "RD" + secrets.token_hex(4).upper()
+    with SessionLocal() as db:
+        user = User(employee_code=code, full_name="Phong ban", department=department, role="EMPLOYEE",
+                    password_hash=get_password_hash(secrets.token_urlsafe(12)), is_active=True)
+        db.add(user)
+        db.commit()
+        uid, version = user.id, user.token_version
+    return {"Authorization": f"Bearer {create_access_token(str(uid), 'EMPLOYEE', version=version)}"}
+
+
+def test_delete_does_not_reveal_posts_of_other_departments():
+    """Xóa bài phòng khác phải trả 404 như xem / báo cáo, không phải 403 (403 lộ bài có tồn tại)."""
+    author = _employee_in("Phòng Kín")
+    outsider = _employee_in("Phòng Ngoài")
+    post = client.post("/api/v1/posts", headers=author, json={
+        "title": "noi bo", "content": "x", "is_pinned": False, "is_anonymous": False,
+        "audience_departments": ["Phòng Kín"]})
+    assert post.status_code == 201, post.text
+    pid = post.json()["id"]
+    assert client.get(f"/api/v1/posts/{pid}", headers=outsider).status_code == 404
+    assert client.delete(f"/api/v1/posts/{pid}", headers=outsider).status_code == 404
+    assert client.delete("/api/v1/posts/987654321", headers=outsider).status_code == 404
+
+
+def test_named_comments_are_rate_limited():
+    from app.services import quota
+    headers = _fresh_employee()
+    pid = client.post("/api/v1/posts", headers=headers, json={
+        "title": "binh luan", "content": "x", "is_pinned": False, "is_anonymous": False}).json()["id"]
+    codes = [client.post(f"/api/v1/posts/{pid}/comments", headers=headers, json={"content": f"c{i}"}).status_code
+             for i in range(quota.COMMENTS_PER_WINDOW + 3)]
+    assert codes.count(201) == quota.COMMENTS_PER_WINDOW, codes
+    assert codes[-1] == 429
+
+
+def test_named_posts_are_rate_limited():
+    from app.services import quota
+    headers = _fresh_employee()
+    codes = [client.post("/api/v1/posts", headers=headers, json={
+        "title": f"bai {i}", "content": "x", "is_pinned": False, "is_anonymous": False}).status_code
+        for i in range(quota.POSTS_PER_WINDOW + 2)]
+    assert codes.count(201) == quota.POSTS_PER_WINDOW, codes
+    assert codes[-1] == 429
+
+
+def test_signed_fields_containing_separator_are_rejected():
+    resp = client.post("/api/v1/anonymous/cases", data={
+        "category": "Khác|chen", "encrypted_title": "aa", "encrypted_description": "bb",
+        "payload_ephemeral_pub": "04" + "ab" * 64, "payload_iv": "00" * 12, "payload_auth_tag": "00" * 16,
+        "case_token": "CASE-" + secrets.token_hex(16), "case_public_key": "04" + "cd" * 64,
+        "unblinded_signature": str(secrets.randbits(2048)),
+    })
+    assert resp.status_code == 400
+    assert "ký tự không hợp lệ" in resp.json()["detail"]

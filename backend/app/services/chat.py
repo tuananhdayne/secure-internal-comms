@@ -16,6 +16,7 @@ from app.schemas.chat import (
     ChatMessageCreate, ChatMessageResponse, ConversationCreate, ConversationResponse,
     DirectoryUser, ReportedMessageResponse
 )
+from app.services import quota
 from app.services import attachments as attachment_service
 from app.services.audit import Action, record as audit
 from app.services.anonymity import ANONYMOUS_NAME, MODERATOR_ROLES, consume_daily_quota
@@ -231,6 +232,8 @@ def send_message(db: Session, sender: User, conversation_id: int, request: ChatM
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Tin nhắn trống.")
     if request.is_anonymous and conversation.type != "GROUP":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Chỉ đăng ẩn danh được trong nhóm.")
+    if not request.is_anonymous:  # tin ẩn danh không lưu người gửi, đã có hạn mức 5/ngày
+        quota.ensure_rate_limit(db, ChatMessage, "sender_id", sender.id, quota.CHAT_MESSAGES_PER_WINDOW, "gửi tin nhắn")
 
     message_uid = uuid.uuid4().hex
     sealed = chat_vault.seal_message(conversation.id, message_uid, content)

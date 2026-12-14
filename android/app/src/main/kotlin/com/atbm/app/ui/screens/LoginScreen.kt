@@ -145,7 +145,8 @@ fun LoginScreen(
             .padding(horizontal = 24.dp, vertical = 32.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Máy tính bảng: form đăng nhập gọn ở giữa, không kéo hết bề ngang màn hình
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 520.dp)) {
             Surface(
                 color = AccentCyan.copy(alpha = 0.15f),
                 shape = CircleShape,

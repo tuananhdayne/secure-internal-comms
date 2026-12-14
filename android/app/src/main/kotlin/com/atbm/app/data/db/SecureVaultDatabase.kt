@@ -317,12 +317,15 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
     /**
      * Đánh dấu hồ sơ đã đọc và cập nhật số lượng tin nhắn hiện tại.
      */
-    fun markCaseAsRead(caseToken: String, currentMessageCount: Int) {
+    fun markCaseAsRead(caseToken: String, currentMessageCount: Int, serverStatus: String? = null) {
         val db = writable()
         ensureColumns(db)
         val values = ContentValues().apply {
             put(COL_HAS_UNREAD, 0)
             put(COL_LAST_MESSAGE_COUNT, currentMessageCount)
+            // Lưu trạng thái mới nhất từ máy chủ để danh sách khớp với hộp thoại
+            // (trước đây danh sách vẫn "Đã gửi" trong khi hộp thoại "Chờ tiếp nhận").
+            if (!serverStatus.isNullOrBlank()) put(COL_STATUS, serverStatus)
         }
         db.update(TABLE_CASES, values, "$COL_TOKEN = ?", arrayOf(caseToken))
         db.close()

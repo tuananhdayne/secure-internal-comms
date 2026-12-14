@@ -479,12 +479,12 @@ fun WhistleblowerScreen(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Sẵn sàng gửi", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text(if (isProcessing) "Đang gửi…" else "Sẵn sàng gửi", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Ứng dụng sẽ xác nhận bạn là nhân viên hợp lệ rồi gửi tố giác đi dưới dạng ẩn danh. " +
                                 "Hệ thống chỉ biết có một nhân viên đã gửi, không biết đó là ai.\n\n" +
-                                "Mỗi tuần bạn được gửi tối đa 5 tố giác. Sau khi gửi, bạn có thể theo dõi tiến độ trong mục \"Tố giác của tôi\".",
+                                "Mỗi tuần bạn được gửi tối đa 5 tố giác. Sau khi gửi, bạn có thể theo dõi tiến độ trong mục \"Hồ sơ\" ở thanh dưới cùng.",
                             fontSize = 13.sp,
                             color = TextSecondary,
                             lineHeight = 19.sp

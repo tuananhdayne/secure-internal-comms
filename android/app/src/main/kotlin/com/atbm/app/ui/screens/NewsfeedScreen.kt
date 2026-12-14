@@ -291,12 +291,20 @@ fun NewsfeedScreen(
                 }
                 if (unreadVaultCount > 0) {
                     item {
-                        Text(
-                            "🔔 Có $unreadVaultCount phiếu góp ý được phản hồi. Nhấn để xem.",
-                            color = AccentRed,
-                            fontSize = 13.sp,
+                        // Thẻ thông tin trung tính (không đỏ như báo lỗi, không nói rõ "góp ý được phản hồi"
+                        // để người đứng cạnh nhìn màn hình không biết chủ máy đã gửi gì).
+                        Surface(
+                            color = MineBubble,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().clickable(onClick = onNavigateToVault)
-                        )
+                        ) {
+                            Text(
+                                "🔔 Có $unreadVaultCount cập nhật mới trong mục Hồ sơ. Nhấn để xem.",
+                                color = AccentBlue,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
+                        }
                     }
                 }
                 item { PostComposer(canPin = role in PIN_ROLES, departments = departments, onSubmit = ::submitPost) }

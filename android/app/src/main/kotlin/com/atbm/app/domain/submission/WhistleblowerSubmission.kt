@@ -216,8 +216,18 @@ suspend fun executeFullWhistleblowerFlow(
         // Giãn thời điểm gửi một khoảng ngẫu nhiên sau bước xác nhận (có đăng nhập): nếu gửi ngay,
         // ai quan sát được máy chủ / đường truyền có thể ghép "nhân viên X vừa xin xác nhận" với
         // "hồ sơ ẩn danh đến ngay sau đó". Bước gửi còn dùng kết nối riêng (NetworkClient.anonymousApi).
-        onStatus("Đang gửi tố giác… (4/4)\nĐể bảo vệ danh tính, thời điểm gửi được làm lệch ngẫu nhiên. Vui lòng giữ màn hình này khoảng 1 phút.")
-        delay(SUBMIT_DELAY_MIN_MS + java.security.SecureRandom().nextInt(SUBMIT_DELAY_JITTER_MS + 1))
+
+        // Đếm ngược từng giây để người dùng biết còn chờ bao lâu (trước đây chỉ có "(4/4)" suốt ~1 phút).
+        var remainingMs = SUBMIT_DELAY_MIN_MS + java.security.SecureRandom().nextInt(SUBMIT_DELAY_JITTER_MS + 1)
+        while (remainingMs > 0) {
+            val seconds = (remainingMs + 999) / 1000
+            onStatus("Đang gửi tố giác… còn khoảng $seconds giây\n" +
+                "Để bảo vệ danh tính, thời điểm gửi được làm lệch ngẫu nhiên. Vui lòng giữ nguyên màn hình này.")
+            val step = minOf(1000L, remainingMs)
+            delay(step)
+            remainingMs -= step
+        }
+        onStatus("Đang gửi tố giác…")
 
         // Lưu vào Secure Vault SQLCipher TRƯỚC khi gửi: mất kết nối giữa chừng vẫn còn mã hồ sơ để tra cứu.
         val vault = SecureVaultDatabase(context)

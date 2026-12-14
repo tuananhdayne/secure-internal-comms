@@ -35,7 +35,7 @@ from app.db.session import get_db
 from app.models.anonymous import CaseEvidence, WhistleCase
 from app.models.chat import Attachment
 from app.models.identified import AuditLog, Comment, Post, User
-from app.services.passwords import TEMP_EXPIRED_MESSAGE, set_temporary_password, temporary_password_expired
+from app.services.passwords import MIN_LENGTH as MIN_PASSWORD_LENGTH, TEMP_EXPIRED_MESSAGE, set_temporary_password, temporary_password_expired
 from app.services.login_throttle import lockout_message, login_throttle
 from app.services import attachments as attachment_service
 from app.services import audience, departments as department_service, passwords
@@ -138,6 +138,7 @@ NOTICES: dict[str, str] = {
     "user_department": "Đã đổi phòng ban.",
     "user_locked": "Đã khóa tài khoản.",
     "user_unlocked": "Đã mở khóa tài khoản.",
+    "user_password_reset": "Đã đặt lại mật khẩu tạm. Nhân viên phải đổi mật khẩu ở lần đăng nhập kế tiếp.",
     "post_created": "Đã đăng bài lên bảng tin.",
     "post_deleted": "Đã xóa bài viết.",
     "comment_added": "Đã gửi bình luận.",
@@ -382,6 +383,31 @@ def change_user_department(
         return _redirect(f"/admin/users?error={quote('Hãy chọn hoặc nhập tên phòng ban.')}")
     department_service.change_department(db, actor, target, name)
     return _done("/admin/users", "user_department")
+
+
+@router.post("/users/{user_id}/reset-password")
+def reset_user_password(user_id: int, request: Request, password: str = Form(...), db: Session = Depends(get_db)):
+    """Quản trị viên đặt lại mật khẩu cho Nhân viên / Ban Giám đốc quên mật khẩu.
+
+    Trước đây chỉ làm được bằng lệnh trên máy chủ, dù app và web đều hướng dẫn "liên hệ Quản trị viên".
+    Quản trị viên biết mật khẩu này nên nó là mật khẩu TẠM: bắt đổi lần đầu, hết hạn 72 giờ, thu hồi
+    mọi phiên cũ. Tài khoản Thanh tra / Quản trị vẫn chỉ đặt lại trên máy chủ.
+    """
+    actor, denied = _guard(request, db, Perm.USER_MANAGE,
+                           deny_reason="Chỉ Quản trị viên hệ thống mới được đặt lại mật khẩu.")
+    if denied:
+        return denied
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        return _redirect("/admin/users")
+    if target.role not in WEB_ASSIGNABLE_ROLES:
+        return _forbidden("Tài khoản này chỉ được quản lý trên máy chủ.")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return _redirect(f"/admin/users?error={quote(f'Mật khẩu tạm phải có ít nhất {MIN_PASSWORD_LENGTH} ký tự.')}")
+    set_temporary_password(target, password)
+    db.commit()
+    audit(db, actor, Action.PASSWORD_RESET, f"user:{target.employee_code}", "qua cổng web")
+    return _done("/admin/users", "user_password_reset")
 
 
 @router.post("/users/toggle/{user_id}")

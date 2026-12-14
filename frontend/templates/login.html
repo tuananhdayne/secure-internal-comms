@@ -28,7 +28,7 @@
             <div class="m-brand"><span class="brand-mark">{{ icon('shield') }}</span>Cổng Nội Bộ</div>
             <div class="eyebrow">{{ icon('lock', 'icon-sm') }} Dành cho cán bộ được cấp quyền</div>
             <h1>Đăng nhập cổng quản trị</h1>
-            <p class="page-sub">Dành cho Quản trị viên hệ thống và Cán bộ Thanh tra.</p>
+            <p class="page-sub">Dành cho Ban Thanh tra, Ban Giám đốc và Quản trị viên hệ thống.</p>
 
             {% if error %}
             <div class="alert alert-danger" role="alert">{{ icon('alert', 'icon-sm') }}<span>{{ error }}</span></div>
@@ -36,8 +36,8 @@
 
             <form method="POST" action="/admin/login">
                 <div class="form-group">
-                    <label class="form-label" for="employee_code">Mã nhân sự</label>
-                    <input class="form-control" type="text" id="employee_code" name="employee_code" placeholder="Nhập mã nhân sự của bạn" autocomplete="username" required autofocus>
+                    <label class="form-label" for="employee_code">Mã nhân viên</label>
+                    <input class="form-control" type="text" id="employee_code" name="employee_code" placeholder="Nhập mã nhân viên của bạn" autocomplete="username" required autofocus>
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="password">Mật khẩu</label>

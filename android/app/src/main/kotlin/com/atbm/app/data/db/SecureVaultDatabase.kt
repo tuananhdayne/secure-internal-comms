@@ -33,12 +33,14 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
 
     companion object {
         private const val LEGACY_SHARED_DB = "secure_vault.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
 
         const val TABLE_CASES = "vault_cases"
+        const val TABLE_SENT_MESSAGES = "vault_sent_messages"
         const val COL_TOKEN = "case_token"
         const val COL_CATEGORY = "category"
         const val COL_TITLE = "title"
+        const val COL_DESCRIPTION = "description"
         const val COL_PRIV_KEY = "case_private_key_hex"
         const val COL_PUB_KEY = "case_public_key_hex"
         const val COL_SIGNATURE = "unblinded_signature"
@@ -46,6 +48,8 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
         const val COL_CREATED_AT = "created_at"
         const val COL_LAST_MESSAGE_COUNT = "last_message_count"
         const val COL_HAS_UNREAD = "has_unread"
+        const val COL_MSG_CIPHERTEXT = "ciphertext"
+        const val COL_MSG_CONTENT = "content"
 
         @Volatile private var libraryLoaded = false
         @Volatile private var legacyChecked = false
@@ -121,6 +125,7 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
                 $COL_TOKEN TEXT PRIMARY KEY,
                 $COL_CATEGORY TEXT NOT NULL,
                 $COL_TITLE TEXT NOT NULL,
+                $COL_DESCRIPTION TEXT NOT NULL DEFAULT '',
                 $COL_PRIV_KEY TEXT NOT NULL,
                 $COL_PUB_KEY TEXT NOT NULL,
                 $COL_SIGNATURE TEXT NOT NULL,
@@ -131,6 +136,20 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
             )
         """.trimIndent()
         db.execSQL(createSql)
+        createSentMessagesTable(db)
+    }
+
+    private fun createSentMessagesTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_SENT_MESSAGES (
+                $COL_TOKEN TEXT NOT NULL,
+                $COL_MSG_CIPHERTEXT TEXT NOT NULL,
+                $COL_MSG_CONTENT TEXT NOT NULL,
+                PRIMARY KEY ($COL_TOKEN, $COL_MSG_CIPHERTEXT)
+            )
+            """.trimIndent()
+        )
     }
 
     private fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -144,6 +163,11 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
         try {
             db.execSQL("ALTER TABLE $TABLE_CASES ADD COLUMN $COL_HAS_UNREAD INTEGER NOT NULL DEFAULT 0")
         } catch (_: Exception) {}
+        // Mô tả tố giác ban đầu: để người gửi xem lại mình đã kể gì khi Thanh tra hỏi thêm.
+        try {
+            db.execSQL("ALTER TABLE $TABLE_CASES ADD COLUMN $COL_DESCRIPTION TEXT NOT NULL DEFAULT ''")
+        } catch (_: Exception) {}
+        createSentMessagesTable(db)
     }
 
     data class VaultCaseItem(
@@ -151,6 +175,7 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
         val category: String,
         val title: String,
         val casePrivateKeyHex: String,
+        val description: String = "",          // mô tả tố giác ban đầu (bản rõ, chỉ trong kho SQLCipher)
         val casePublicKeyHex: String = "",     // không còn lưu (tính lại được từ khóa riêng)
         val unblindedSignature: String = "",   // không còn lưu (chỉ cần lúc gửi)
         val status: String,
@@ -169,6 +194,7 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
             put(COL_TOKEN, item.caseToken)
             put(COL_CATEGORY, item.category)
             put(COL_TITLE, item.title)
+            put(COL_DESCRIPTION, item.description)
             put(COL_PRIV_KEY, item.casePrivateKeyHex)
             put(COL_PUB_KEY, "")
             put(COL_SIGNATURE, "")
@@ -201,6 +227,7 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
             val idxCreated = c.getColumnIndexOrThrow(COL_CREATED_AT)
             val idxMsgCount = c.getColumnIndex(COL_LAST_MESSAGE_COUNT)
             val idxUnread = c.getColumnIndex(COL_HAS_UNREAD)
+            val idxDesc = c.getColumnIndex(COL_DESCRIPTION)
 
             while (c.moveToNext()) {
                 val lastMsgCount = if (idxMsgCount != -1) c.getInt(idxMsgCount) else 0
@@ -211,6 +238,7 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
                         caseToken = c.getString(idxToken),
                         category = c.getString(idxCat),
                         title = c.getString(idxTitle),
+                        description = if (idxDesc != -1) c.getString(idxDesc).orEmpty() else "",
                         casePrivateKeyHex = c.getString(idxPriv),
                         casePublicKeyHex = c.getString(idxPub),
                         unblindedSignature = c.getString(idxSig),
@@ -242,8 +270,48 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
     /** Xóa một hồ sơ khỏi kho (dùng khi máy chủ từ chối hồ sơ vừa gửi). */
     fun deleteCase(caseToken: String) {
         val db = writable()
+        ensureColumns(db)
+        db.delete(TABLE_SENT_MESSAGES, "$COL_TOKEN = ?", arrayOf(caseToken))
         db.delete(TABLE_CASES, "$COL_TOKEN = ?", arrayOf(caseToken))
         db.close()
+    }
+
+    /** Lưu bản sao nội dung tin nhắn người tố giác đã gửi trong kho SQLCipher (bị xóa khi Panic PIN). */
+    fun saveSentMessage(caseToken: String, ciphertext: String, content: String) {
+        val db = writable()
+        ensureColumns(db)
+        val values = ContentValues().apply {
+            put(COL_TOKEN, caseToken)
+            put(COL_MSG_CIPHERTEXT, ciphertext)
+            put(COL_MSG_CONTENT, content)
+        }
+        db.insertWithOnConflict(TABLE_SENT_MESSAGES, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        db.close()
+    }
+
+    /** Lấy bản đồ ciphertext -> nội dung gốc của các tin nhắn đã gửi cho một hồ sơ. */
+    fun getSentMessagesMap(caseToken: String): Map<String, String> {
+        val map = mutableMapOf<String, String>()
+        val db = readable()
+        ensureColumns(db)
+        val cursor = db.query(
+            TABLE_SENT_MESSAGES,
+            arrayOf(COL_MSG_CIPHERTEXT, COL_MSG_CONTENT),
+            "$COL_TOKEN = ?",
+            arrayOf(caseToken),
+            null,
+            null,
+            null
+        )
+        cursor.use { c ->
+            val idxCt = c.getColumnIndexOrThrow(COL_MSG_CIPHERTEXT)
+            val idxContent = c.getColumnIndexOrThrow(COL_MSG_CONTENT)
+            while (c.moveToNext()) {
+                map[c.getString(idxCt)] = c.getString(idxContent)
+            }
+        }
+        db.close()
+        return map
     }
 
     /**

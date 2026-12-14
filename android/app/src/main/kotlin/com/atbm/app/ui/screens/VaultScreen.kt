@@ -46,6 +46,7 @@ fun VaultScreen(
     var casesList by remember { mutableStateOf<List<SecureVaultDatabase.VaultCaseItem>>(emptyList()) }
     var selectedCase by remember { mutableStateOf<SecureVaultDatabase.VaultCaseItem?>(null) }
     var serverCaseDetail by remember { mutableStateOf<CaseDetailResponse?>(null) }
+    var sentMessagesMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     // Khóa công khai Ban Thanh tra để kiểm chữ ký tin nhắn (null = chưa tải được -> không hiển thị tin Thanh tra)
     var officerPubHex by remember { mutableStateOf<String?>(null) }
     var chatInput by remember { mutableStateOf("") }
@@ -147,8 +148,12 @@ fun VaultScreen(
                                 .clickable {
                                     selectedCase = c
                                     chatError = null
+                                    sentMessagesMap = emptyMap()
                                     scope.launch(Dispatchers.IO) {
                                         try {
+                                            val vault = SecureVaultDatabase(context)
+                                            val localSent = vault.getSentMessagesMap(c.caseToken)
+                                            withContext(Dispatchers.Main) { sentMessagesMap = localSent }
                                             if (officerPubHex == null) {
                                                 val keys = NetworkClient.identifiedApi.getOfficerPublicKeys("").body()
                                                 withContext(Dispatchers.Main) { officerPubHex = keys?.chatPubHex }
@@ -160,7 +165,6 @@ fun VaultScreen(
                                                     serverCaseDetail = detail
                                                 }
                                                 // Xóa cờ chưa đọc trong SQLCipher local khi người dùng đã mở xem
-                                                val vault = SecureVaultDatabase(context)
                                                 vault.markCaseAsRead(c.caseToken, detail.messages.size)
                                                 val updatedList = vault.getAllCases()
                                                 withContext(Dispatchers.Main) {
@@ -245,11 +249,13 @@ fun VaultScreen(
                     onDismissRequest = {
                         selectedCase = null
                         serverCaseDetail = null
+                        sentMessagesMap = emptyMap()
                     },
                     confirmButton = {
                         Button(onClick = {
                             selectedCase = null
                             serverCaseDetail = null
+                            sentMessagesMap = emptyMap()
                         }) {
                             Text("Đóng")
                         }
@@ -273,6 +279,31 @@ fun VaultScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary
                             )
+                            // Nội dung tố giác đã gửi (lưu trong kho trên máy): thu gọn 2 dòng, bấm để xem đủ.
+                            if (curCase.description.isNotBlank()) {
+                                var showFull by remember(curCase.caseToken) { mutableStateOf(false) }
+                                var truncated by remember(curCase.caseToken) { mutableStateOf(false) }
+                                Text(
+                                    text = curCase.description,
+                                    fontSize = 12.sp,
+                                    color = TextSecondary,
+                                    maxLines = if (showFull) Int.MAX_VALUE else 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    onTextLayout = { if (!showFull) truncated = it.hasVisualOverflow },
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .clickable { showFull = !showFull }
+                                )
+                                // Chỉ hiện nút khi mô tả dài hơn 2 dòng (bị cắt) hoặc đang mở rộng
+                                if (truncated || showFull) Text(
+                                    text = if (showFull) "Thu gọn" else "Xem nội dung đã gửi",
+                                    fontSize = 11.sp,
+                                    color = AccentBlue,
+                                    modifier = Modifier
+                                        .padding(vertical = 2.dp)
+                                        .clickable { showFull = !showFull }
+                                )
+                            }
                             Text(
                                 text = "Trạng thái: " + (serverCaseDetail?.let { DisplayText.caseStatus(it.status).text } ?: "đang tải…"),
                                 fontSize = 12.sp,
@@ -294,7 +325,9 @@ fun VaultScreen(
                                         val isFromMe = (msg.senderRole == "ANONYMOUS_WHISTLEBLOWER" || msg.senderRole == "WHISTLEBLOWER")
                                         val senderText = if (isFromMe) "Bạn" else "Ban Thanh tra"
                                         
-                                        var decryptedText = if (isFromMe) "(Tin nhắn bạn đã gửi — chỉ Ban Thanh tra đọc được)" else ""
+                                        var decryptedText = if (isFromMe) {
+                                            sentMessagesMap[msg.ciphertext] ?: "(Tin nhắn bạn đã gửi — chỉ Ban Thanh tra đọc được)"
+                                        } else ""
                                         // Chỉ hiển thị tin "Ban Thanh tra" khi chữ ký hợp lệ: tin chèn giả vào hệ thống
                                         // (không có khóa ký của Ban Thanh tra) bị ẩn, tránh bị lừa khai thông tin cá nhân.
                                         val authentic = isFromMe || officerPubHex?.let { pub ->
@@ -391,8 +424,12 @@ fun VaultScreen(
                                                         )
                                                     )
                                                     if (resp.isSuccessful) {
+                                                        val vault = SecureVaultDatabase(context)
+                                                        vault.saveSentMessage(curCase.caseToken, encMsg.ciphertextHex, textToSend)
+                                                        val localSent = vault.getSentMessagesMap(curCase.caseToken)
                                                         val updated = NetworkClient.anonymousApi.getCaseStatus(curCase.caseToken)
                                                         withContext(Dispatchers.Main) {
+                                                            sentMessagesMap = localSent
                                                             if (updated.isSuccessful) {
                                                                 serverCaseDetail = updated.body()
                                                             }

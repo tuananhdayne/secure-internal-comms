@@ -4,7 +4,7 @@
 {% block title %}Hồ sơ tố giác · Cổng quản trị nội bộ{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="/static/css/cases.css?v=1.1">
+<link rel="stylesheet" href="/static/css/cases.css?v=1.2">
 {% endblock %}
 
 {% block content %}
@@ -176,5 +176,19 @@
     </div>
 </div>
 
-<script src="/static/js/cases.js?v=1.4"></script>
+<!-- LIGHTBOX XEM ẢNH BẰNG CHỨNG -->
+<div id="evidenceLightbox" class="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle" onclick="if (event.target === this || event.target.classList.contains('lightbox-stage')) closeEvidenceLightbox()">
+    <div class="lightbox-bar">
+        <div id="lightboxTitle" class="lightbox-title">Xem ảnh bằng chứng</div>
+        <div class="lightbox-actions">
+            <a id="lightboxDownload" class="btn btn-secondary btn-sm" href="#" download>{{ icon('download', 'icon-sm') }}<span>Tải xuống</span></a>
+            <button type="button" id="lightboxClose" class="lightbox-close" onclick="closeEvidenceLightbox()" aria-label="Đóng xem ảnh">{{ icon('x') }}</button>
+        </div>
+    </div>
+    <div class="lightbox-stage">
+        <img id="lightboxImg" src="" alt="Bằng chứng hình ảnh">
+    </div>
+</div>
+
+<script src="/static/js/cases.js?v=1.5"></script>
 {% endblock %}

@@ -118,9 +118,15 @@ function renderEvidence(list) {
         );
         const item = el('div', { class: 'ev' }, row);
         if (url && kind !== 'file') {
-            const media = kind === 'image'
-                ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, el('img', { src: url, alt: 'Bằng chứng hình ảnh', loading: 'lazy' }))
-                : el(kind, { src: url, controls: 'controls', preload: 'metadata' });
+            let media;
+            if (kind === 'image') {
+                const btn = el('button', { type: 'button', class: 'ev-thumb', 'aria-label': 'Phóng to ' + displayName, title: 'Nhấn để phóng to' },
+                    el('img', { src: url, alt: 'Bằng chứng hình ảnh', loading: 'lazy' }));
+                btn.addEventListener('click', () => openEvidenceLightbox(url, displayName));
+                media = btn;
+            } else {
+                media = el(kind, { src: url, controls: 'controls', preload: 'metadata' });
+            }
             item.append(el('div', { class: 'ev-media' }, media));
         }
         box.append(item);
@@ -201,7 +207,34 @@ async function openCaseModal(caseId) {
     }
 }
 
+let lastLightboxFocus = null;
+
+function openEvidenceLightbox(url, name) {
+    const safe = safeEvidenceUrl(url);
+    if (!safe) return;
+    const lb = document.getElementById('evidenceLightbox');
+    if (!lb) return;
+    lastLightboxFocus = document.activeElement;
+    document.getElementById('lightboxTitle').textContent = name || 'Xem ảnh bằng chứng';
+    const dl = document.getElementById('lightboxDownload');
+    dl.setAttribute('href', safe + '?download=1');
+    dl.setAttribute('download', name || 'evidence');
+    document.getElementById('lightboxImg').setAttribute('src', safe);
+    lb.classList.add('open');
+    document.getElementById('lightboxClose').focus();
+}
+
+function closeEvidenceLightbox() {
+    const lb = document.getElementById('evidenceLightbox');
+    if (!lb || !lb.classList.contains('open')) return;
+    lb.classList.remove('open');
+    document.getElementById('lightboxImg').removeAttribute('src');
+    if (lastLightboxFocus && lastLightboxFocus.focus) lastLightboxFocus.focus();
+    lastLightboxFocus = null;
+}
+
 function closeCaseModal() {
+    closeEvidenceLightbox();
     document.getElementById('caseModal').classList.remove('open');
     document.body.style.overflow = '';
     const url = new URL(window.location);
@@ -211,7 +244,13 @@ function closeCaseModal() {
 }
 
 window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && document.getElementById('caseModal').classList.contains('open')) closeCaseModal();
+    if (e.key !== 'Escape') return;
+    const lb = document.getElementById('evidenceLightbox');
+    if (lb && lb.classList.contains('open')) {
+        closeEvidenceLightbox();
+        return;
+    }
+    if (document.getElementById('caseModal').classList.contains('open')) closeCaseModal();
 });
 
 window.addEventListener('DOMContentLoaded', () => {

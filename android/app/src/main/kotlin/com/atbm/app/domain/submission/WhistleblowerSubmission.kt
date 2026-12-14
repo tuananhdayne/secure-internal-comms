@@ -227,6 +227,7 @@ suspend fun executeFullWhistleblowerFlow(
                 caseToken = caseToken,
                 category = category,
                 title = title,
+                description = description,
                 casePrivateKeyHex = casePrivKeyHex,
                 status = "SUBMITTED",
                 createdAt = nowStr

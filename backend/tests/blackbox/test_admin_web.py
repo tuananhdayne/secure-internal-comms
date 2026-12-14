@@ -400,3 +400,26 @@ def test_create_user_with_existing_code_reports_error(client: TestClient):
     assert "ok=" not in resp.headers["location"]
     page = client.get(resp.headers["location"], cookies=cookie)
     assert "Mã nhân viên EMP_WEB_01 đã tồn tại." in page.text
+
+
+def test_cases_page_includes_closable_evidence_lightbox(client: TestClient):
+    """Xem ảnh bằng chứng trên trang Thanh tra phải mở trong lightbox có nút X và hỗ trợ Esc."""
+    client.cookies.clear()
+    login = client.post("/admin/login", data=web_login_form("TT001", OFFICER_PW), follow_redirects=False)
+    cookie = {"admin_token": login.cookies.get("admin_token")}
+
+    page = client.get("/admin/cases", cookies=cookie)
+    assert page.status_code == 200
+    assert 'id="evidenceLightbox"' in page.text
+    assert 'id="lightboxClose"' in page.text
+    assert 'closeEvidenceLightbox()' in page.text
+
+    js = client.get("/static/js/cases.js")
+    assert js.status_code == 200
+    assert "openEvidenceLightbox" in js.text
+    assert "closeEvidenceLightbox" in js.text
+    assert 'target: \'_blank\'' not in js.text
+
+    css = client.get("/static/css/cases.css")
+    assert css.status_code == 200
+    assert ".lightbox.open" in css.text

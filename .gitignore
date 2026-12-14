@@ -87,3 +87,9 @@ backend/logs/
 
 # Khoa may chu (gom KEK cua chat) - khong bao gio commit
 backend/keys/
+
+# Tệp do tiện ích Postman tự sinh (không thuộc dự án)
+.postman/
+postman/
+# Ảnh chụp / log của Playwright khi kiểm thử giao diện
+.playwright-mcp/

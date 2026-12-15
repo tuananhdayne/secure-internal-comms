@@ -41,6 +41,19 @@
 .ev-media { margin-top: .7rem; }
 .ev-media img, .ev-media video { max-height: 220px; max-width: 100%; border-radius: 10px; border: 1px solid var(--border-subtle); background: #0b1120; display: block; }
 .ev-media audio { width: 100%; }
+.ev-thumb { border: 0; padding: 0; background: transparent; cursor: zoom-in; display: inline-block; max-width: 100%; border-radius: 10px; }
+.ev-thumb:hover img { opacity: .92; }
+
+/* Lightbox xem ảnh bằng chứng */
+.lightbox { display: none; position: fixed; inset: 0; z-index: 1100; background: rgba(11,17,32,.92); backdrop-filter: blur(4px); flex-direction: column; padding: 1rem 1.25rem; }
+.lightbox.open { display: flex; }
+.lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; color: #f8fafc; flex-shrink: 0; }
+.lightbox-title { font-size: .9rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.lightbox-actions { display: flex; align-items: center; gap: .6rem; flex-shrink: 0; }
+.lightbox-close { width: 40px; height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.1); color: #fff; cursor: pointer; display: grid; place-items: center; }
+.lightbox-close:hover { background: rgba(255,255,255,.22); }
+.lightbox-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding-top: .75rem; }
+.lightbox-stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.55); }
 
 .status-form { display: flex; gap: .5rem; }
 .status-form select { flex: 1; }

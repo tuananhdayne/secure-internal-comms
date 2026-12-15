@@ -1,25 +1,98 @@
 package com.atbm.app.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.atbm.app.data.api.NetworkClient
-import com.atbm.app.ui.components.AppMessages
 import com.atbm.app.data.api.PostReasonRequest
-import com.atbm.app.data.api.ReportedPostItem
 import com.atbm.app.data.api.ReasonRequest
 import com.atbm.app.data.api.ReportedMessageItem
+import com.atbm.app.data.api.ReportedPostItem
+import com.atbm.app.data.db.VaultOwner
+import com.atbm.app.ui.components.AppMessages
 import com.atbm.app.ui.theme.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+internal data class ModerationSummary(
+    val pendingForRole: Int,
+    val snapshotKey: String,
+)
+
+internal object ModerationTracker {
+    private const val PREFS = "atbm_moderation_seen"
+    private const val MODERATION_POLL_MS = 10_000L
+
+    fun canModerate(role: String): Boolean =
+        role == "BOARD_DIRECTOR" || role == "COMPLIANCE_OFFICER"
+
+    fun summarize(
+        role: String,
+        posts: List<ReportedPostItem>,
+        messages: List<ReportedMessageItem>,
+    ): ModerationSummary {
+        val pending = posts.count { role !in it.approvedRoles } +
+            messages.count { role !in it.approvedRoles }
+        val postsPart = posts.sortedBy { it.postId }
+            .joinToString("|") { "P:${it.postId}:${it.approvedRoles.size}:${it.reportReasons.size}:${it.revealedAuthor != null}" }
+        val msgsPart = messages.sortedBy { it.messageId }
+            .joinToString("|") { "M:${it.messageId}:${it.approvedRoles.size}:${it.reportReasons.size}:${it.revealedSender != null}" }
+        return ModerationSummary(pendingForRole = pending, snapshotKey = "$postsPart#$msgsPart")
+    }
+
+    private fun seenKey(ownerKey: String) = "seen_$ownerKey"
+
+    fun hasUnseenChange(context: Context, ownerKey: String, snapshotKey: String): Boolean {
+        if (snapshotKey == "#") return false
+        val saved = context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(seenKey(ownerKey), null)
+        return saved != snapshotKey
+    }
+
+    fun markSeen(context: Context, ownerKey: String, snapshotKey: String) {
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(seenKey(ownerKey), snapshotKey)
+            .apply()
+    }
+
+    suspend fun fetchSummary(token: String, role: String): ModerationSummary? {
+        if (token.isBlank() || !canModerate(role)) return null
+        val bearer = "Bearer $token"
+        val msgResp = NetworkClient.chatApi.getReports(bearer)
+        val postResp = NetworkClient.identifiedApi.getReportedPosts(bearer)
+        if (!msgResp.isSuccessful && !postResp.isSuccessful) return null
+        return summarize(
+            role = role,
+            posts = postResp.body().orEmpty(),
+            messages = msgResp.body().orEmpty(),
+        )
+    }
+
+    fun pollIntervalMs(): Long = MODERATION_POLL_MS
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ModerationScreen(token: String, role: String, onNavigateBack: () -> Unit) {
+fun ModerationScreen(
+    token: String,
+    role: String,
+    onNavigateBack: () -> Unit,
+    onModerationSynced: (pendingForRole: Int, hasUnseen: Boolean) -> Unit = { _, _ -> },
+) {
+    val context = LocalContext.current
+    val ownerKey = VaultOwner.id ?: role
     val bearer = "Bearer $token"
     var reports by remember { mutableStateOf<List<ReportedMessageItem>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
@@ -30,14 +103,31 @@ fun ModerationScreen(token: String, role: String, onNavigateBack: () -> Unit) {
     var refreshKey by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(refreshKey) {
+    suspend fun loadReports() {
         try {
             val response = NetworkClient.chatApi.getReports(bearer)
-            if (response.isSuccessful) reports = response.body().orEmpty()
-            else statusMessage = "Không tải được (HTTP ${response.code()})"
-            postReports = NetworkClient.identifiedApi.getReportedPosts(bearer).body().orEmpty()
+            if (response.isSuccessful) {
+                reports = response.body().orEmpty()
+                statusMessage = null
+            } else {
+                statusMessage = "Không tải được (HTTP ${response.code()})"
+            }
+            val postsResp = NetworkClient.identifiedApi.getReportedPosts(bearer)
+            if (postsResp.isSuccessful) {
+                postReports = postsResp.body().orEmpty()
+            }
+            val summary = ModerationTracker.summarize(role, postReports, reports)
+            ModerationTracker.markSeen(context, ownerKey, summary.snapshotKey)
+            onModerationSynced(summary.pendingForRole, false)
         } catch (e: Exception) {
             statusMessage = "Lỗi kết nối: ${e.localizedMessage}"
+        }
+    }
+
+    LaunchedEffect(refreshKey) {
+        while (true) {
+            loadReports()
+            delay(ModerationTracker.pollIntervalMs())
         }
     }
 
@@ -47,6 +137,11 @@ fun ModerationScreen(token: String, role: String, onNavigateBack: () -> Unit) {
             TopAppBar(
                 title = { Text("Nội dung ẩn danh bị báo cáo", fontSize = 16.sp, color = TextPrimary) },
                 navigationIcon = { IconButton(onClick = onNavigateBack) { Text("←", color = TextPrimary) } },
+                actions = {
+                    IconButton(onClick = { refreshKey++ }) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = "Làm mới", tint = TextPrimary)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CardDark)
             )
         }
@@ -56,6 +151,16 @@ fun ModerationScreen(token: String, role: String, onNavigateBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             statusMessage?.let { item { Text(it, color = AccentAmber, fontSize = 12.sp) } }
+            if (statusMessage == null && postReports.isEmpty() && reports.isEmpty()) {
+                item {
+                    Text(
+                        "Chưa có bài viết hoặc tin nhắn ẩn danh nào bị báo cáo.",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
             items(postReports, key = { "post-${it.postId}" }) { report ->
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardDark)) {
                     Column(modifier = Modifier.padding(12.dp)) {

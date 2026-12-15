@@ -163,17 +163,32 @@ fun AppNavigationRoot() {
 
     // Số tin nhắn chưa đọc (huy hiệu tab Trò chuyện), cập nhật mỗi 10 giây khi đã đăng nhập.
     var unreadChat by remember { mutableIntStateOf(0) }
-    LaunchedEffect(userToken) {
+    var moderationPendingCount by remember { mutableIntStateOf(0) }
+    var moderationHasUnseen by remember { mutableStateOf(false) }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(userToken, userRole, userEmpCode) {
         unreadChat = 0
+        moderationPendingCount = 0
+        moderationHasUnseen = false
         while (userToken.isNotEmpty()) {
             try {
                 NetworkClient.chatApi.getUnreadCount("Bearer $userToken").body()?.let { unreadChat = it.count }
             } catch (_: Exception) {}
+            if (com.atbm.app.ui.screens.ModerationTracker.canModerate(userRole)) {
+                try {
+                    com.atbm.app.ui.screens.ModerationTracker.fetchSummary(userToken, userRole)?.let { summary ->
+                        val ownerKey = com.atbm.app.data.db.VaultOwner.id ?: userRole
+                        moderationPendingCount = summary.pendingForRole
+                        moderationHasUnseen = com.atbm.app.ui.screens.ModerationTracker.hasUnseenChange(
+                            appContext, ownerKey, summary.snapshotKey
+                        )
+                    }
+                } catch (_: Exception) {}
+            }
             kotlinx.coroutines.delay(10_000L)
         }
     }
     // Chấm báo "Hồ sơ có cập nhật": đọc từ kho cục bộ (không gọi mạng), làm mới khi đổi màn hình.
-    val appContext = androidx.compose.ui.platform.LocalContext.current
     var vaultUpdates by remember { mutableIntStateOf(0) }
     LaunchedEffect(currentScreen, userEmpCode) {
         vaultUpdates = if (userEmpCode.isEmpty()) 0 else try {
@@ -192,6 +207,7 @@ fun AppNavigationRoot() {
             onChat = { if (tab != MainTabId.CHAT) currentScreen = Screen.ChatList },
             onReport = { if (tab != MainTabId.REPORT) currentScreen = Screen.Whistleblower(userToken) },
             onVault = { if (tab != MainTabId.VAULT) currentScreen = Screen.Vault },
+            chatHasDot = moderationPendingCount > 0 || moderationHasUnseen,
         )
     }
 
@@ -294,7 +310,9 @@ fun AppNavigationRoot() {
                 onOpenConversation = { currentScreen = Screen.Chat(it) },
                 onOpenModeration = { currentScreen = Screen.Moderation },
                 onNavigateBack = { currentScreen = Screen.Newsfeed(userToken, userRole, userEmpCode) },
-                bottomBar = { mainBar(MainTabId.CHAT) }
+                bottomBar = { mainBar(MainTabId.CHAT) },
+                moderationPendingCount = moderationPendingCount,
+                moderationHasDot = moderationHasUnseen,
             )
         }
 
@@ -311,7 +329,11 @@ fun AppNavigationRoot() {
             ModerationScreen(
                 token = userToken,
                 role = userRole,
-                onNavigateBack = { currentScreen = Screen.ChatList }
+                onNavigateBack = { currentScreen = Screen.ChatList },
+                onModerationSynced = { pending, unseen ->
+                    moderationPendingCount = pending
+                    moderationHasUnseen = unseen
+                },
             )
         }
 

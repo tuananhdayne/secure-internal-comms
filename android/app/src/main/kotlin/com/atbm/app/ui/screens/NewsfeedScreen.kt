@@ -446,10 +446,11 @@ fun MainNavigationBar(
     onChat: () -> Unit,
     onReport: () -> Unit,
     onVault: () -> Unit,
+    chatHasDot: Boolean = false,
 ) {
     NavigationBar(containerColor = CardDark, tonalElevation = 0.dp) {
         MainTab(Icons.Outlined.Newspaper, Icons.Filled.Newspaper, "Bảng tin", current == MainTabId.FEED, onFeed)
-        MainTab(Icons.Outlined.Forum, Icons.Filled.Forum, "Trò chuyện", current == MainTabId.CHAT, onChat, badge = unreadChat)
+        MainTab(Icons.Outlined.Forum, Icons.Filled.Forum, "Trò chuyện", current == MainTabId.CHAT, onChat, badge = unreadChat, dot = chatHasDot)
         MainTab(Icons.Outlined.Shield, Icons.Filled.Shield, "Góp ý", current == MainTabId.REPORT, onReport)
         MainTab(Icons.Outlined.Inventory2, Icons.Filled.Inventory2, "Hồ sơ", current == MainTabId.VAULT, onVault, dot = vaultHasUpdate)
     }

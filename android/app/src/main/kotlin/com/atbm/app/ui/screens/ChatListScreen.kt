@@ -48,7 +48,9 @@ fun ChatListScreen(
     onOpenConversation: (ConversationItem) -> Unit,
     onOpenModeration: () -> Unit,
     onNavigateBack: () -> Unit,
-    bottomBar: @Composable () -> Unit = {}
+    bottomBar: @Composable () -> Unit = {},
+    moderationPendingCount: Int = 0,
+    moderationHasDot: Boolean = false,
 ) {
     var conversations by remember { mutableStateOf<List<ConversationItem>?>(null) }
     var users by remember { mutableStateOf<List<DirectoryUser>>(emptyList()) }
@@ -96,9 +98,18 @@ fun ChatListScreen(
             TopAppBar(
                 title = { Text("Trò chuyện", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary) },
                 actions = {
-                    if (role == "BOARD_DIRECTOR" || role == "COMPLIANCE_OFFICER") {
+                    if (ModerationTracker.canModerate(role)) {
                         TextButton(onClick = onOpenModeration) {
-                            Icon(Icons.Outlined.GppMaybe, null, tint = AccentAmber, modifier = Modifier.size(18.dp))
+                            BadgedBox(badge = {
+                                when {
+                                    moderationPendingCount > 0 -> Badge(containerColor = AccentRed) {
+                                        Text(if (moderationPendingCount > 99) "99+" else "$moderationPendingCount")
+                                    }
+                                    moderationHasDot -> Badge(containerColor = AccentRed)
+                                }
+                            }) {
+                                Icon(Icons.Outlined.GppMaybe, null, tint = AccentAmber, modifier = Modifier.size(20.dp))
+                            }
                             Spacer(Modifier.width(6.dp))
                             Text("Kiểm duyệt", color = AccentAmber)
                         }

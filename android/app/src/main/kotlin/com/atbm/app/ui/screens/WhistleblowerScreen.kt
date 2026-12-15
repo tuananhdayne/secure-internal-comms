@@ -82,7 +82,8 @@ private val EvidenceListSaver = listSaver<List<SelectedEvidenceFile>, String>(
 fun WhistleblowerScreen(
     token: String,
     onNavigateBack: () -> Unit,
-    onSubmissionSuccess: (caseToken: String) -> Unit
+    onSubmissionSuccess: (caseToken: String) -> Unit,
+    bottomBar: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -140,6 +141,8 @@ fun WhistleblowerScreen(
     androidx.activity.compose.BackHandler(enabled = isProcessing) {}
 
     Scaffold(
+        // Đang gửi thì ẩn thanh điều hướng: chuyển tab giữa chừng sẽ hủy việc gửi.
+        bottomBar = { if (!isProcessing) bottomBar() },
         topBar = {
             TopAppBar(
                 title = {
@@ -151,7 +154,8 @@ fun WhistleblowerScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = {
+                    // Bước 1 là một tab chính (có thanh điều hướng) -> không cần mũi tên; bước 2-3 mới cần "quay lại bước trước".
+                    if (currentStep > 1) IconButton(onClick = {
                         if (isProcessing) return@IconButton  // đang gửi: rời màn hình sẽ hủy việc gửi
                         if (currentStep > 1) { currentStep -= 1; statusMessage = null } else onNavigateBack()
                     }) {

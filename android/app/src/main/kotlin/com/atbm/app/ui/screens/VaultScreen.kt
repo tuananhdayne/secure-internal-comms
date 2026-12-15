@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
@@ -39,7 +40,9 @@ import kotlinx.coroutines.withContext
 @Composable
 fun VaultScreen(
     onNavigateBack: () -> Unit,
-    onPanicWiped: () -> Unit
+    onPanicWiped: () -> Unit,
+    bottomBar: @Composable () -> Unit = {},
+    showBack: Boolean = true
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -77,6 +80,7 @@ fun VaultScreen(
     }
 
     Scaffold(
+        bottomBar = bottomBar,
         topBar = {
             TopAppBar(
                 title = {
@@ -88,7 +92,7 @@ fun VaultScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    if (showBack) IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Quay lại", tint = TextPrimary)
                     }
                 },
@@ -102,12 +106,25 @@ fun VaultScreen(
                     }) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "Làm mới", tint = TextPrimary)
                     }
-                    // Nút Kích hoạt Panic PIN Khẩn cấp
-                    IconButton(onClick = { showCodeDialog = true; codeError = null }) {
-                        Icon(Icons.Outlined.Password, contentDescription = "Đặt mã khẩn cấp", tint = TextPrimary)
-                    }
-                    IconButton(onClick = { showPanicDialog = true }) {
-                        Icon(Icons.Outlined.DeleteForever, contentDescription = "Xóa nhanh dữ liệu", tint = AccentRed)
+                    // Mã khẩn cấp và xóa nhanh nằm trong menu có chữ (biểu tượng riêng lẻ khó hiểu,
+                    // và nút đỏ nổi bật trên thanh tiêu đề dễ gây chú ý với người đứng cạnh).
+                    var menuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = "Tùy chọn", tint = TextPrimary)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = CardDark) {
+                            DropdownMenuItem(
+                                text = { Text("Đặt mã khẩn cấp") },
+                                leadingIcon = { Icon(Icons.Outlined.Password, null) },
+                                onClick = { menuOpen = false; showCodeDialog = true; codeError = null }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Xóa nhanh dữ liệu", color = AccentRed) },
+                                leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = AccentRed) },
+                                onClick = { menuOpen = false; showPanicDialog = true }
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CardDark)

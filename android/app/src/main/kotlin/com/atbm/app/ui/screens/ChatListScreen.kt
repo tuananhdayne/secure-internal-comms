@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EditNote
@@ -48,7 +47,8 @@ fun ChatListScreen(
     role: String,
     onOpenConversation: (ConversationItem) -> Unit,
     onOpenModeration: () -> Unit,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    bottomBar: @Composable () -> Unit = {}
 ) {
     var conversations by remember { mutableStateOf<List<ConversationItem>?>(null) }
     var users by remember { mutableStateOf<List<DirectoryUser>>(emptyList()) }
@@ -91,14 +91,10 @@ fun ChatListScreen(
 
     Scaffold(
         containerColor = CardDark,
+        bottomBar = bottomBar,
         topBar = {
             TopAppBar(
                 title = { Text("Trò chuyện", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Quay lại", tint = TextPrimary)
-                    }
-                },
                 actions = {
                     if (role == "BOARD_DIRECTOR" || role == "COMPLIANCE_OFFICER") {
                         TextButton(onClick = onOpenModeration) {

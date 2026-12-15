@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Sinh docs/so-do-luong-chuc-nang.html: sơ đồ luồng (swimlane) từng chức năng + bảng giải thích bước.
 
-Bố cục: mỗi bước một cột (trái -> phải), nằm trong làn của tác nhân thực hiện; mũi tên chỉ nối bước
-liền kề nên luôn là đường thẳng hoặc khuỷu vuông bo r=8, không cắt qua hộp nào.
+Bố cục dọc: mỗi làn (tác nhân) là một cột, mỗi bước một hàng (trên -> dưới); mũi tên chỉ nối bước
+liền kề nên luôn là đường thẳng hoặc khuỷu vuông bo r=8 nằm trong khe giữa hai hàng, không cắt qua hộp nào.
 """
 import html
 import sys
@@ -20,21 +20,20 @@ RULE = "rgba(15,23,42,0.12)"
 SANS = "'Be Vietnam Pro', system-ui, sans-serif"
 MONO = "'IBM Plex Mono', ui-monospace, monospace"
 
-LANE_LABEL_W = 136
+COL_W = 208          # độ rộng một làn (cột)
+NODE_W = 184
+NODE_H = 76
+ROW_GAP = 28
+PITCH = NODE_H + ROW_GAP
 LEFT = 16
-NODE_W = 176
-NODE_H = 80
-GAP = 36
-PITCH = NODE_W + GAP
-LANE_H = 112
+HEAD_H = 52          # hàng tiêu đề làn
 TOP = 16
-LEGEND_H = 56
 
 TREAT = {
-    "input": ("rgba(71,85,105,0.10)", SOFT, None),
-    "backend": ("#ffffff", INK, None),
-    "store": ("rgba(15,23,42,0.05)", MUTED, None),
-    "focal": (ACCENT_TINT, ACCENT, None),
+    "input": ("rgba(71,85,105,0.10)", SOFT),
+    "backend": ("#ffffff", INK),
+    "store": ("rgba(15,23,42,0.05)", MUTED),
+    "focal": (ACCENT_TINT, ACCENT),
 }
 LEGEND = [("input", "Người dùng thao tác"), ("backend", "Hệ thống xử lý"),
           ("store", "Lưu trữ"), ("focal", "Bước bảo mật then chốt")]
@@ -45,23 +44,22 @@ def esc(s):
 
 
 def svg_for(slug, title, desc, lanes, steps):
+    """Swimlane dọc: mỗi làn một cột, các bước đi từ trên xuống (một hàng một bước)."""
     n = len(steps)
-    width = LEFT + LANE_LABEL_W + 16 + n * PITCH - GAP + 24
-    width = (width + 3) // 4 * 4
-    lanes_h = len(lanes) * LANE_H
-    height = TOP + lanes_h + 24 + LEGEND_H
-    x0 = LEFT + LANE_LABEL_W + 16
+    width = LEFT * 2 + len(lanes) * COL_W
+    body_top = TOP + HEAD_H
+    height = body_top + 16 + n * PITCH - ROW_GAP + 16 + TOP
     lane_idx = {name: i for i, name in enumerate(lanes)}
 
     def node_box(i):
-        lane = lane_idx[steps[i][0]]
-        x = x0 + i * PITCH
-        y = TOP + lane * LANE_H + (LANE_H - NODE_H) // 2
+        col = lane_idx[steps[i][0]]
+        x = LEFT + col * COL_W + (COL_W - NODE_W) // 2
+        y = body_top + 16 + i * PITCH
         return x, y
 
     out = []
     out.append(f'<svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" '
-               f'aria-labelledby="{slug}-title {slug}-desc" style="min-width:{width}px">')
+               f'aria-labelledby="{slug}-title {slug}-desc" style="min-width:{width}px;max-width:{int(width * 1.4)}px">')
     out.append(f'<title id="{slug}-title">{esc(title)}</title>')
     out.append(f'<desc id="{slug}-desc">{esc(desc)}</desc>')
     out.append(f'<defs><marker id="{slug}-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">'
@@ -70,65 +68,54 @@ def svg_for(slug, title, desc, lanes, steps):
                f'<polygon points="0 0, 8 3, 0 6" fill="{ACCENT}"/></marker></defs>')
     out.append(f'<rect width="{width}" height="{height}" fill="{PAPER}"/>')
 
-    # Làn
-    right = width - 8
+    bottom = height - TOP
     for i, name in enumerate(lanes):
-        y = TOP + i * LANE_H
+        x = LEFT + i * COL_W
         if i % 2 == 1:
-            out.append(f'<rect x="{LEFT}" y="{y}" width="{right - LEFT}" height="{LANE_H}" fill="rgba(15,23,42,0.025)"/>')
-        out.append(f'<line x1="{LEFT}" y1="{y}" x2="{right}" y2="{y}" stroke="{RULE}" stroke-width="1"/>')
-        # nhãn làn: chữ tiếng Việt -> sans 12px (không dùng mono viết hoa vì dấu tiếng Việt)
+            out.append(f'<rect x="{x}" y="{TOP}" width="{COL_W}" height="{bottom - TOP}" fill="rgba(15,23,42,0.03)"/>')
+        out.append(f'<line x1="{x}" y1="{TOP}" x2="{x}" y2="{bottom}" stroke="{RULE}" stroke-width="1"/>')
         words = name.split("\n")
-        ty = y + LANE_H // 2 - (len(words) - 1) * 8 + 4
+        ty = TOP + HEAD_H // 2 - (len(words) - 1) * 8 + 4
         for k, w in enumerate(words):
-            out.append(f'<text x="{LEFT + 12}" y="{ty + k * 16}" fill="{MUTED}" font-size="12" font-weight="600" '
-                       f'font-family="{SANS}">{esc(w)}</text>')
-    yb = TOP + lanes_h
-    out.append(f'<line x1="{LEFT}" y1="{yb}" x2="{right}" y2="{yb}" stroke="{RULE}" stroke-width="1"/>')
-    out.append(f'<line x1="{LEFT + LANE_LABEL_W}" y1="{TOP}" x2="{LEFT + LANE_LABEL_W}" y2="{yb}" stroke="{RULE}" stroke-width="1"/>')
+            out.append(f'<text x="{x + COL_W // 2}" y="{ty + k * 16}" fill="{INK}" font-size="12" font-weight="600" '
+                       f'font-family="{SANS}" text-anchor="middle">{esc(w)}</text>')
+    xr = LEFT + len(lanes) * COL_W
+    out.append(f'<line x1="{xr}" y1="{TOP}" x2="{xr}" y2="{bottom}" stroke="{RULE}" stroke-width="1"/>')
+    out.append(f'<line x1="{LEFT}" y1="{TOP}" x2="{xr}" y2="{TOP}" stroke="{RULE}" stroke-width="1"/>')
+    out.append(f'<line x1="{LEFT}" y1="{body_top}" x2="{xr}" y2="{body_top}" stroke="{INK}" stroke-opacity="0.35" stroke-width="1"/>')
+    out.append(f'<line x1="{LEFT}" y1="{bottom}" x2="{xr}" y2="{bottom}" stroke="{RULE}" stroke-width="1"/>')
 
-    # Mũi tên (vẽ trước hộp)
+    # Mũi tên (vẽ trước hộp): đáy hộp i -> đỉnh hộp i+1, khuỷu vuông giữa khe hai hàng
     for i in range(n - 1):
         ax, ay = node_box(i)
         bx, by = node_box(i + 1)
         focal = steps[i + 1][3] == "focal"
         color = ACCENT if focal else MUTED
         marker = f"{slug}-arrow-accent" if focal else f"{slug}-arrow"
-        sx, sy = ax + NODE_W, ay + NODE_H // 2
-        ex, ey = bx, by + NODE_H // 2
-        if sy == ey:
-            out.append(f'<line x1="{sx}" y1="{sy}" x2="{ex - 2}" y2="{ey}" stroke="{color}" stroke-width="1.2" marker-end="url(#{marker})"/>')
+        sx, sy = ax + NODE_W // 2, ay + NODE_H
+        ex, ey = bx + NODE_W // 2, by
+        if sx == ex:
+            out.append(f'<line x1="{sx}" y1="{sy}" x2="{ex}" y2="{ey - 2}" stroke="{color}" stroke-width="1.2" marker-end="url(#{marker})"/>')
         else:
-            mx = sx + GAP // 2
+            my = sy + ROW_GAP // 2
             r = 8
-            d = 1 if ey > sy else -1
-            path = (f"M {sx},{sy} H {mx - r} Q {mx},{sy} {mx},{sy + d * r} "
-                    f"V {ey - d * r} Q {mx},{ey} {mx + r},{ey} H {ex - 2}")
+            d = 1 if ex > sx else -1
+            path = (f"M {sx},{sy} V {my - r} Q {sx},{my} {sx + d * r},{my} "
+                    f"H {ex - d * r} Q {ex},{my} {ex},{my + r} V {ey - 2}")
             out.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="1.2" marker-end="url(#{marker})"/>')
 
-    # Hộp bước
     for i, (lane, name, sub, kind) in enumerate(steps):
         x, y = node_box(i)
-        fill, stroke, _ = TREAT[kind]
+        fill, stroke = TREAT[kind]
         out.append(f'<rect x="{x}" y="{y}" width="{NODE_W}" height="{NODE_H}" rx="6" fill="{PAPER}"/>')
         out.append(f'<rect x="{x}" y="{y}" width="{NODE_W}" height="{NODE_H}" rx="6" fill="{fill}" stroke="{stroke}" stroke-width="1"/>')
-        # số bước
         out.append(f'<rect x="{x + 8}" y="{y + 8}" width="16" height="14" rx="2" fill="{ACCENT if kind == "focal" else INK}"/>')
         out.append(f'<text x="{x + 16}" y="{y + 18}" fill="#ffffff" font-size="9" font-weight="600" font-family="{MONO}" text-anchor="middle">{i + 1}</text>')
         lines = name.split("\n")
-        base = y + 44 if len(lines) == 1 else y + 38
+        base = y + 42 if len(lines) == 1 else y + 36
         for k, ln in enumerate(lines):
-            out.append(f'<text x="{x + 8}" y="{base + k * 14}" fill="{INK}" font-size="12" font-weight="600" font-family="{SANS}">{esc(ln)}</text>')
-        out.append(f'<text x="{x + 8}" y="{y + NODE_H - 9}" fill="{SOFT}" font-size="9" font-family="{MONO}">{esc(sub)}</text>')
-
-    # Chú giải (dải ngang dưới cùng)
-    ly = yb + 24 + 12
-    lx = LEFT
-    for kind, label in LEGEND:
-        fill, stroke, _ = TREAT[kind]
-        out.append(f'<rect x="{lx}" y="{ly}" width="20" height="12" rx="2" fill="{fill}" stroke="{stroke}" stroke-width="1"/>')
-        out.append(f'<text x="{lx + 28}" y="{ly + 10}" fill="{MUTED}" font-size="12" font-family="{SANS}">{esc(label)}</text>')
-        lx += 28 + int(len(label) * 7.2) + 28
+            out.append(f'<text x="{x + 8}" y="{base + k * 15}" fill="{INK}" font-size="12" font-weight="600" font-family="{SANS}">{esc(ln)}</text>')
+        out.append(f'<text x="{x + 8}" y="{y + NODE_H - 8}" fill="{SOFT}" font-size="9" font-family="{MONO}">{esc(sub)}</text>')
     out.append('</svg>')
     return "\n".join(out)
 
@@ -334,7 +321,7 @@ CSS = """
 :root{--paper:%s;--ink:%s;--muted:%s;--accent:%s;--rule:rgba(15,23,42,.12);
 --sans:'Be Vietnam Pro',system-ui,sans-serif;--serif:'Noto Serif',Georgia,serif;--mono:'IBM Plex Mono',ui-monospace,monospace}
 body{font-family:var(--sans);background:var(--paper);color:var(--ink);line-height:1.55;padding:3rem 1.5rem}
-.page{max-width:1240px;margin:0 auto}
+.page{max-width:1880px;margin:0 auto}
 .eyebrow{font-family:var(--mono);font-size:.72rem;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem}
 h1{font-family:var(--serif);font-weight:400;font-size:clamp(1.7rem,2.6vw + .8rem,2.4rem);line-height:1.15;letter-spacing:-.01em;margin-bottom:.8rem}
 .lead{max-width:760px;color:var(--muted);margin-bottom:1.6rem}
@@ -346,19 +333,27 @@ section{margin-bottom:4rem;scroll-margin-top:1rem}
 h2{font-family:var(--serif);font-weight:400;font-size:1.6rem;line-height:1.2;margin-bottom:.4rem}
 h2 small{font-family:var(--mono);font-size:.8rem;color:var(--accent);margin-right:.6rem;vertical-align:middle}
 section > p{max-width:780px;color:var(--muted);margin-bottom:1rem}
-.figure{overflow-x:auto;border:1px solid var(--rule);border-radius:8px;background:var(--paper);margin-bottom:1rem}
-.figure svg{display:block;width:100%%}
-table{width:100%%;border-collapse:collapse;font-size:.9rem}
-th{font-family:var(--mono);font-size:.7rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:left;padding:.5rem .6rem;border-bottom:1px solid var(--ink)}
-td{padding:.55rem .6rem;border-bottom:1px solid var(--rule);vertical-align:top}
-td:first-child{font-family:var(--mono);color:var(--accent);font-weight:600;width:2.2rem}
-td:nth-child(2){font-weight:600;width:10rem}
-td:nth-child(4){color:var(--muted)}
-td:nth-child(5){color:var(--muted);width:15rem}
+.flow{display:block}
+.figure{overflow-x:auto;border:1px solid var(--rule);border-radius:8px;background:var(--paper);margin-bottom:1.2rem;align-self:start}
+.figure svg{display:block;margin:0 auto;width:100%%}
+ol.steps{list-style:none;counter-reset:none}
+ol.steps li{display:grid;grid-template-columns:2rem 1fr;gap:0 .6rem;padding:.75rem 0;border-bottom:1px solid var(--rule)}
+ol.steps li:first-child{border-top:1px solid var(--ink)}
+.num{font-family:var(--mono);font-weight:600;color:#fff;background:var(--ink);border-radius:3px;font-size:.75rem;height:1.35rem;display:flex;align-items:center;justify-content:center;margin-top:.15rem}
+.num.focal{background:var(--accent)}
+.who{font-weight:600;font-size:.82rem;color:var(--muted);text-transform:none;margin-bottom:.1rem}
+.what{font-size:.95rem}
+.meta{display:grid;grid-template-columns:5.2rem 1fr;gap:.15rem .5rem;margin-top:.35rem;font-size:.86rem;color:var(--muted)}
+.meta b{font-family:var(--mono);font-size:.68rem;font-weight:500;letter-spacing:.08em;text-transform:uppercase;padding-top:.2rem}
+.meta b.sec{color:var(--accent)}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;margin:-.6rem 0 1.6rem;font-size:.88rem;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:.5rem}
+.legend i{display:inline-block;width:20px;height:12px;border-radius:2px;border:1px solid}
+@media (min-width:1400px){.flow{display:grid;grid-template-columns:minmax(868px,1.25fr) minmax(0,1fr);gap:2.5rem}
+.figure{position:sticky;top:1rem;margin-bottom:0;max-height:calc(100vh - 2rem);overflow:auto}}
 code{font-family:var(--mono);font-size:.85em;background:rgba(37,71,208,.07);padding:0 .25em;border-radius:3px}
-.tablewrap{overflow-x:auto}
 footer{color:var(--muted);font-size:.85rem;border-top:1px solid var(--rule);padding-top:1rem}
-@media print{body{padding:0}section{break-inside:avoid-page}.figure{border:none}}
+@media print{body{padding:0}section{break-inside:avoid-page}.figure{position:static;max-height:none}.figure{border:none}}
 """ % (PAPER, INK, MUTED, ACCENT)
 
 parts = []
@@ -368,21 +363,25 @@ parts.append("<!DOCTYPE html>\n<html lang=\"vi\">\n<head>\n<meta charset=\"UTF-8
              "<link href=\"https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap\" rel=\"stylesheet\">\n"
              f"<style>{CSS}</style>\n</head>\n<body>\n<div class=\"page\">\n")
 parts.append('<p class="eyebrow">Swimlane · Cổng Nội Bộ (ATBM)</p>\n<h1>Sơ đồ luồng từng chức năng</h1>\n'
-             '<p class="lead">Mỗi sơ đồ đọc từ trái sang phải; mỗi làn là một tác nhân (người hoặc thành phần hệ thống). '
-             'Ô viền xanh là bước bảo mật then chốt của luồng. Bảng dưới mỗi sơ đồ giải thích từng bước, '
+             '<p class="lead">Mỗi sơ đồ đọc từ trên xuống; mỗi cột là một tác nhân (người hoặc thành phần hệ thống), số trong ô là thứ tự bước. '
+             'Ô viền xanh là bước bảo mật then chốt của luồng. Danh sách bên cạnh giải thích từng bước: việc xảy ra, '
              'kỹ thuật an toàn được dùng và điều xảy ra khi có lỗi. Chi tiết kỹ thuật: <code>docs/ky-thuat-atbm.md</code>.</p>\n')
+parts.append('<div class="legend">' + ''.join(
+    f'<span><i style="background:{TREAT[k][0]};border-color:{TREAT[k][1]}"></i>{esc(t)}</span>' for k, t in LEGEND) + '</div>\n')
 parts.append('<nav class="toc">' + "".join(
     f'<a href="#{f["slug"]}"><span>{i + 1:02d}</span>{esc(f["title"])}</a>' for i, f in enumerate(FLOWS)) + '</nav>\n')
 for i, f in enumerate(FLOWS):
     desc = f'Sơ đồ làn: {f["title"].lower()}, gồm ' + "; ".join(
         s[1].replace("\n", " ") for s in f["steps"]) + "."
     parts.append(f'<section id="{f["slug"]}">\n<h2><small>{i + 1:02d}</small>{esc(f["title"])}</h2>\n<p>{esc(f["intro"])}</p>\n')
-    parts.append('<div class="figure">' + svg_for(f["slug"], f["title"], desc, f["lanes"], f["steps"]) + '</div>\n')
-    rows = "".join(
-        f'<tr><td>{k + 1}</td><td>{esc(who)}</td><td>{what}</td><td>{sec}</td><td>{err}</td></tr>'
-        for k, (who, what, sec, err) in enumerate(f["table"]))
-    parts.append('<div class="tablewrap"><table><thead><tr><th>#</th><th>Ai</th><th>Việc xảy ra</th>'
-                 '<th>An toàn bảo mật</th><th>Khi lỗi</th></tr></thead><tbody>' + rows + '</tbody></table></div>\n</section>\n')
+    parts.append('<div class="flow"><div class="figure">' + svg_for(f["slug"], f["title"], desc, f["lanes"], f["steps"]) + '</div>\n')
+    items = []
+    for k, (who, what, sec, err) in enumerate(f["table"]):
+        cls = " focal" if f["steps"][k][3] == "focal" else ""
+        err_html = "" if err == "—" else f'<b>Khi lỗi</b><span>{err}</span>'
+        items.append(f'<li><span class="num{cls}">{k + 1}</span><div><div class="who">{esc(who)}</div>'
+                     f'<div class="what">{what}</div><div class="meta"><b class="sec">Bảo mật</b><span>{sec}</span>{err_html}</div></div></li>')
+    parts.append('<ol class="steps">' + "".join(items) + '</ol></div>\n</section>\n')
     assert len(f["table"]) == len(f["steps"]), f["slug"]
 parts.append('<footer>Sinh từ mã nguồn dự án (backend FastAPI, ứng dụng Android, cổng web). '
              'Khi luồng thay đổi, cập nhật kịch bản sinh và chạy lại.</footer>\n</div>\n</body>\n</html>\n')

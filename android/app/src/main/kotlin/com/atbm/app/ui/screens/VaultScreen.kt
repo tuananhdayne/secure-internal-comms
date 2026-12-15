@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -165,7 +166,7 @@ fun VaultScreen(
                                                     serverCaseDetail = detail
                                                 }
                                                 // Xóa cờ chưa đọc trong SQLCipher local khi người dùng đã mở xem
-                                                vault.markCaseAsRead(c.caseToken, detail.messages.size)
+                                                vault.markCaseAsRead(c.caseToken, detail.messages.size, detail.status)
                                                 val updatedList = vault.getAllCases()
                                                 withContext(Dispatchers.Main) {
                                                     casesList = updatedList
@@ -271,7 +272,7 @@ fun VaultScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 400.dp)
+                                .heightIn(max = 560.dp)
                         ) {
                             Text(
                                 text = curCase.title,
@@ -320,7 +321,10 @@ fun VaultScreen(
                             if (messages.isEmpty()) {
                                 Text("Chưa có tin nhắn. Ban Thanh tra sẽ liên hệ tại đây nếu cần thêm thông tin; bạn cũng có thể gửi bổ sung bất cứ lúc nào.", fontSize = 11.sp, color = TextSecondary)
                             } else {
-                                LazyColumn(modifier = Modifier.weight(1f)) {
+                                // Mở hồ sơ / có tin mới: cuộn tới tin cuối (trước đây tin mới nhất bị cắt ở dưới)
+                                val msgListState = rememberLazyListState()
+                                LaunchedEffect(messages.size) { msgListState.scrollToItem(messages.lastIndex) }
+                                LazyColumn(state = msgListState, modifier = Modifier.weight(1f)) {
                                     items(messages) { msg ->
                                         val isFromMe = (msg.senderRole == "ANONYMOUS_WHISTLEBLOWER" || msg.senderRole == "WHISTLEBLOWER")
                                         val senderText = if (isFromMe) "Bạn" else "Ban Thanh tra"
@@ -358,16 +362,29 @@ fun VaultScreen(
                                             }
                                         }
 
-                                        Surface(
-                                            color = if (isFromMe) BgDark else MineBubble,
-                                            shape = RoundedCornerShape(8.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 4.dp)
+                                        // Cùng kiểu với màn Trò chuyện: tin của mình bên phải (nền xanh nhạt),
+                                        // tin Ban Thanh tra bên trái (nền trắng, viền), kèm giờ gửi.
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                            contentAlignment = if (isFromMe) Alignment.CenterEnd else Alignment.CenterStart
                                         ) {
-                                            Column(modifier = Modifier.padding(8.dp)) {
-                                                Text(senderText, fontSize = 10.sp, color = AccentCyan, fontWeight = FontWeight.Bold)
-                                                Text(decryptedText, fontSize = 12.sp, color = TextPrimary)
+                                            Surface(
+                                                color = if (isFromMe) MineBubble else CardDark,
+                                                border = if (isFromMe) null else androidx.compose.foundation.BorderStroke(1.dp, BorderDark),
+                                                shape = if (isFromMe) RoundedCornerShape(12.dp, 12.dp, 3.dp, 12.dp)
+                                                        else RoundedCornerShape(12.dp, 12.dp, 12.dp, 3.dp),
+                                                modifier = Modifier.fillMaxWidth(0.86f)
+                                            ) {
+                                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                                    Text(senderText, fontSize = 10.sp, color = AccentCyan, fontWeight = FontWeight.Bold)
+                                                    Text(decryptedText, fontSize = 12.sp, color = TextPrimary)
+                                                    Text(
+                                                        DisplayText.serverDateTime(msg.createdAt),
+                                                        fontSize = 9.sp,
+                                                        color = TextSecondary,
+                                                        modifier = Modifier.align(Alignment.End)
+                                                    )
+                                                }
                                             }
                                         }
                                     }

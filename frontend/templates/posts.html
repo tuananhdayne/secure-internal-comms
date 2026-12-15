@@ -41,9 +41,11 @@
             </div>
             <div class="form-group">
                 <label class="form-label">Gửi tới (không chọn = toàn công ty)</label>
+                <div class="check-grid">
                 {% for d in departments %}
-                <label class="check-row"><input type="checkbox" name="departments" value="{{ d }}"><span>{{ d }}</span></label>
+                <label class="check-chip"><input type="checkbox" name="departments" value="{{ d }}"><span>{{ d }}</span></label>
                 {% endfor %}
+                </div>
             </div>
             <div class="form-group">
                 <label class="form-label" for="files">Tệp đính kèm (tối đa 5 tệp, mỗi tệp 10 MB)</label>

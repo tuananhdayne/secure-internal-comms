@@ -103,13 +103,24 @@
                         </td>
                         <td class="td-actions t-right">
                             {% if u.role not in privileged_roles %}
-                            <form method="POST" action="/admin/users/toggle/{{ u.id }}" style="display:inline;">
+                            <form method="POST" action="/admin/users/toggle/{{ u.id }}" style="display:inline;"
+                                  {% if u.is_active %}onsubmit="return confirm('Khóa tài khoản này? Nhân viên sẽ không đăng nhập được cho tới khi được mở khóa.');"{% endif %}>
                                 {% if u.is_active %}
                                 <button type="submit" class="btn btn-sm btn-danger-soft">{{ icon('lock', 'icon-sm') }}<span>Khóa</span></button>
                                 {% else %}
                                 <button type="submit" class="btn btn-sm btn-success-soft">{{ icon('unlock', 'icon-sm') }}<span>Mở khóa</span></button>
                                 {% endif %}
                             </form>
+                            <details class="reset-pw">
+                                <summary class="t-muted">Đặt lại mật khẩu</summary>
+                                <form method="POST" action="/admin/users/{{ u.id }}/reset-password"
+                                      onsubmit="return confirm('Đặt lại mật khẩu? Nhân viên phải đổi mật khẩu ở lần đăng nhập kế tiếp; các phiên đang đăng nhập bị đăng xuất.');">
+                                    <input class="form-control" type="password" name="password" minlength="8" required
+                                           autocomplete="new-password" placeholder="Mật khẩu tạm (≥ 8 ký tự)" aria-label="Mật khẩu tạm mới cho {{ u.full_name }}">
+                                    <button type="submit" class="btn btn-sm btn-primary">Đặt lại</button>
+                                    <p class="t-muted" style="font-size:.72rem;margin-top:.3rem;">Mật khẩu tạm, hết hạn sau 72 giờ. Hãy đưa trực tiếp cho nhân viên.</p>
+                                </form>
+                            </details>
                             {% else %}
                             <span class="t-muted" title="Tài khoản Thanh tra / Quản trị do bộ phận kỹ thuật quản lý trên máy chủ">Quản lý trên máy chủ</span>
                             {% endif %}

@@ -43,7 +43,7 @@ class Action:
         EVIDENCE_DOWNLOAD: "Xem / tải bằng chứng",
         ROLE_CHANGE: "Đổi vai trò (máy chủ)",
         ACCOUNT_CREATE: "Tạo tài khoản đặc quyền (máy chủ)",
-        PASSWORD_RESET: "Đặt lại mật khẩu (máy chủ)",
+        PASSWORD_RESET: "Đặt lại mật khẩu",
     }
 
 

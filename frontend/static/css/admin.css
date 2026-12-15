@@ -131,6 +131,9 @@ code, .font-mono { font-family: 'JetBrains Mono', SFMono-Regular, Menlo, Consola
     transition: background .15s;
 }
 .side-logout:hover { background: rgba(214,58,58,0.2); }
+/* "Đổi mật khẩu" không phải thao tác nguy hiểm: kiểu trung tính, chỉ "Đăng xuất" giữ màu đỏ */
+.side-logout[href="/admin/password"] { color: #cbd5e1; background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.14); margin-bottom: .45rem; }
+.side-logout[href="/admin/password"]:hover { background: rgba(255,255,255,0.12); }
 
 .topbar, .scrim { display: none; }
 
@@ -257,7 +260,7 @@ select.form-control {
 
 /* ============ TOAST: thông báo kết quả thao tác ("Đã đăng bài"...) ============ */
 .toast {
-    position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 1000;
+    position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 1200; /* trên hộp thoại hồ sơ (z 1000) */
     display: flex; align-items: center; gap: .6rem;
     max-width: min(420px, calc(100vw - 2rem));
     padding: .8rem .9rem .8rem 1rem; border-radius: 12px;
@@ -333,3 +336,12 @@ footer { padding: 1rem 2rem 1.75rem; text-align: center; color: var(--text-muted
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 1rem; }
 .form-grid .form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
 .panel.collapsible[hidden] { display: none; }
+
+/* Chọn phòng ban: lưới thẻ nhỏ thay vì mỗi phòng một dòng rộng */
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .5rem; }
+.check-chip { display: flex; align-items: center; gap: .5rem; padding: .5rem .7rem; border-radius: 9px; background: var(--bg-muted); border: 1px solid var(--border-subtle); cursor: pointer; font-size: .84rem; }
+.check-chip:has(input:checked) { background: var(--primary-light); border-color: var(--primary-border); color: var(--primary); }
+.check-chip input { accent-color: var(--primary); width: 1rem; height: 1rem; flex-shrink: 0; }
+/* Đặt lại mật khẩu trong bảng nhân sự */
+.reset-pw { margin-top: .4rem; text-align: left; }
+.reset-pw form { display: grid; gap: .35rem; margin-top: .35rem; min-width: 210px; }

@@ -87,3 +87,55 @@ def test_admin_created_account_gets_temporary_password():
         created = db.query(User).filter(User.employee_code == "NV_TMP_NEW").first()
         assert created.must_change_password is True
         assert created.temp_password_expires_at is not None
+
+
+# ----- Quản trị viên đặt lại mật khẩu trên cổng web -----
+
+def _admin_cookie() -> dict:
+    with SessionLocal() as db:
+        if not db.query(User).filter(User.employee_code == "AD_TMP").first():
+            db.add(User(employee_code="AD_TMP", full_name="QT", department="CNTT", role="SYSTEM_ADMIN",
+                        password_hash=get_password_hash(ADMIN_PW), is_active=True))
+            db.commit()
+    login = client.post("/admin/login", data=web_login_form("AD_TMP", ADMIN_PW), follow_redirects=False)
+    return {"admin_token": login.cookies.get("admin_token")}
+
+
+def test_admin_resets_employee_password_as_temporary():
+    _make_user("NV_RESET")
+    with SessionLocal() as db:
+        user = db.query(User).filter(User.employee_code == "NV_RESET").first()
+        user.must_change_password = False
+        user.temp_password_expires_at = None
+        db.commit()
+        uid, old_version = user.id, user.token_version
+    new_pw = random_password()
+    resp = client.post(f"/admin/users/{uid}/reset-password", data={"password": new_pw},
+                       cookies=_admin_cookie(), follow_redirects=False)
+    assert resp.headers["location"] == "/admin/users?ok=user_password_reset"
+    with SessionLocal() as db:
+        user = db.get(User, uid)
+        assert user.must_change_password is True
+        assert user.temp_password_expires_at is not None
+        assert user.token_version == old_version + 1  # phiên cũ bị thu hồi
+    login = client.post("/api/v1/auth/login", data=api_login_form("NV_RESET", new_pw))
+    assert login.status_code == 200 and login.json()["must_change_password"] is True
+
+
+def test_admin_cannot_reset_privileged_account_on_web():
+    _make_user("TT_RESET", role="COMPLIANCE_OFFICER")
+    with SessionLocal() as db:
+        uid = db.query(User).filter(User.employee_code == "TT_RESET").first().id
+    resp = client.post(f"/admin/users/{uid}/reset-password", data={"password": random_password()},
+                       cookies=_admin_cookie(), follow_redirects=False)
+    assert resp.status_code == 403
+
+
+def test_reset_password_requires_user_manage_permission():
+    _make_user("NV_RESET2")
+    with SessionLocal() as db:
+        uid = db.query(User).filter(User.employee_code == "NV_RESET2").first().id
+    client.cookies.clear()  # không mang cookie đăng nhập của test trước
+    resp = client.post(f"/admin/users/{uid}/reset-password", data={"password": random_password()},
+                       follow_redirects=False)
+    assert resp.status_code in (302, 303) and resp.headers["location"] == "/admin/login"

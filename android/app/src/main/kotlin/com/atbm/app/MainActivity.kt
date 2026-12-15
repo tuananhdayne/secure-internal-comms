@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -17,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import com.atbm.app.ui.components.AppMessageHost
 import com.atbm.app.data.api.ConversationItem
 import com.atbm.app.ui.screens.ChangePasswordScreen
@@ -67,14 +69,25 @@ class MainActivity : ComponentActivity() {
         // Khởi tạo Notification Channel
         com.atbm.app.domain.notification.CaseNotificationManager.initChannel(this)
 
+        // Giao diện nền sáng: biểu tượng thanh trạng thái / điều hướng màu TỐI. Trước đây theme để
+        // biểu tượng trắng (theme nền tối cũ) -> giờ, pin gần như vô hình trên nền sáng.
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+
         setContent {
             AtbmTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = BgDark
                 ) {
-                    Box(Modifier.fillMaxSize()) {
-                        AppNavigationRoot()
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        // Màn hình lớn (máy tính bảng): giới hạn bề ngang để ô nhập / dòng chữ không kéo
+                        // dài ~1500 px khó đọc. Điện thoại (< 840dp) không bị ảnh hưởng.
+                        Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                            AppNavigationRoot()
+                        }
                         // Thông báo kết quả thao tác ("Đã đăng bài"...), nổi trên mọi màn hình, tránh bàn phím
                         AppMessageHost(
                             Modifier
@@ -160,6 +173,7 @@ fun AppNavigationRoot() {
         }
 
         is Screen.Newsfeed -> {
+            RequestNotificationPermissionOnce()
             NewsfeedScreen(
                 token = s.token,
                 employeeCode = s.employeeCode,
@@ -265,6 +279,32 @@ fun AppNavigationRoot() {
                     currentScreen = Screen.Login
                 }
             )
+        }
+    }
+}
+
+
+/**
+ * Android 13+ (API 33): app phải XIN quyền gửi thông báo lúc chạy, nếu không thông báo "Bạn có thông
+ * báo mới" (khi Ban Thanh tra phản hồi) không bao giờ hiện. Trước đây app không xin -> trên máy thật
+ * quyền luôn bị tắt (phát hiện khi thử trên Samsung SM-X710, Android 16). Hỏi một lần mỗi phiên;
+ * người dùng từ chối thì hệ thống tự ngừng hỏi.
+ */
+@Composable
+private fun RequestNotificationPermissionOnce() {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.POST_NOTIFICATIONS
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!granted && !asked) {
+            asked = true
+            launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 }

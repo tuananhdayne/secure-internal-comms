@@ -136,14 +136,21 @@ fun ChatScreen(
                     itemsIndexed(messages, key = { _, m -> m.id }) { index, message ->
                         val previous = messages.getOrNull(index - 1)
                         // Tin liên tiếp của cùng một người: không lặp lại tên, khoảng cách nhỏ hơn
-                        val sameSenderAsPrevious = previous != null && previous.isMine == message.isMine &&
+                        // Mốc ngày khi tin sang ngày mới (trước đây tin chỉ có giờ -> không biết hôm nay hay tuần trước)
+                        val day = DisplayText.serverDateTime(message.createdAt).substringBefore(' ')
+                        val newDay = previous == null ||
+                            DisplayText.serverDateTime(previous.createdAt).substringBefore(' ') != day
+                        val sameSenderAsPrevious = !newDay && previous != null && previous.isMine == message.isMine &&
                             previous.senderName == message.senderName
-                        ChatBubble(
-                            message = message,
-                            showSender = isGroup && !message.isMine && !sameSenderAsPrevious,
-                            onClick = { selectedMessage = message },
-                            onSaveAttachment = { saveAttachment(it) },
-                        )
+                        Column {
+                            if (newDay && day.isNotBlank()) DayChip(day)
+                            ChatBubble(
+                                message = message,
+                                showSender = isGroup && !message.isMine && !sameSenderAsPrevious,
+                                onClick = { selectedMessage = message },
+                                onSaveAttachment = { saveAttachment(it) },
+                            )
+                        }
                     }
                 }
                 if (isGroup) {
@@ -365,6 +372,21 @@ private fun ChatBubble(
                     )
                 }
             }
+        }
+    }
+}
+
+
+/** Nhãn ngày giữa các tin nhắn: "Hôm nay", "Hôm qua" hoặc dd/MM/yyyy. */
+@Composable
+private fun DayChip(day: String) {
+    val fmt = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+    val today = fmt.format(java.util.Date())
+    val yesterday = fmt.format(java.util.Date(System.currentTimeMillis() - 24L * 60 * 60 * 1000))
+    val label = when (day) { today -> "Hôm nay"; yesterday -> "Hôm qua"; else -> day }
+    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Surface(color = BorderDark, shape = RoundedCornerShape(10.dp)) {
+            Text(label, fontSize = 11.sp, color = TextSecondary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
         }
     }
 }

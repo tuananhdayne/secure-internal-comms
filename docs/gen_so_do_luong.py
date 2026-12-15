@@ -352,6 +352,16 @@ ol.steps li:first-child{border-top:1px solid var(--ink)}
 @media (min-width:1400px){.flow{display:grid;grid-template-columns:minmax(868px,1.25fr) minmax(0,1fr);gap:2.5rem}
 .figure{position:sticky;top:1rem;margin-bottom:0;max-height:calc(100vh - 2rem);overflow:auto}}
 code{font-family:var(--mono);font-size:.85em;background:rgba(37,71,208,.07);padding:0 .25em;border-radius:3px}
+.storage-table-wrap{overflow-x:auto;background:#fff;border:1px solid var(--rule);border-radius:8px;margin-bottom:1.5rem}
+table.storage-table{width:100%%;border-collapse:collapse;font-size:.9rem;min-width:760px}
+table.storage-table th{text-align:left;font-family:var(--mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);background:rgba(15,23,42,.03);padding:.75rem 1rem;border-bottom:1px solid var(--ink)}
+table.storage-table td{padding:.75rem 1rem;border-bottom:1px solid var(--rule);vertical-align:top;color:var(--ink)}
+table.storage-table tr:last-child td{border-bottom:none}
+table.storage-table td:first-child{font-weight:600;white-space:nowrap}
+.tag{display:inline-block;font-family:var(--mono);font-size:.7rem;font-weight:600;padding:.1rem .45rem;border-radius:4px;margin-right:.25rem;vertical-align:middle}
+.tag-srv{background:rgba(37,71,208,.1);color:var(--accent)}
+.tag-cli{background:rgba(15,159,110,.12);color:#0b6b4a}
+.tag-both{background:rgba(194,122,10,.14);color:#8a5300}
 .storage-map{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:1.25rem;margin-bottom:3rem}
 .storage-card{background:#fff;border:1px solid var(--rule);border-radius:8px;padding:1.15rem 1.35rem}
 .storage-card h3{font-size:1.02rem;font-weight:600;margin-bottom:.7rem;display:flex;align-items:center;gap:.5rem}
@@ -378,8 +388,88 @@ parts.append('<div class="legend">' + ''.join(
 parts.append('<nav class="toc"><a href="#noi-luu-du-lieu"><span>00</span>Dữ liệu lưu ở đâu? (Client vs Server)</a>' + "".join(
     f'<a href="#{f["slug"]}"><span>{i + 1:02d}</span>{esc(f["title"])}</a>' for i, f in enumerate(FLOWS)) + '</nav>\n')
 parts.append('''<section id="noi-luu-du-lieu">
-<h2><small>00</small>Dữ liệu lưu ở đâu? (Client vs Server)</h2>
-<p>Hệ thống tách rõ dữ liệu giữ trên máy người dùng (Client) và dữ liệu lưu trên máy chủ (Server); phía Server phân tách thành 2 cụm bảng độc lập trong cùng tệp SQLite cùng thư mục tệp mã hóa riêng.</p>
+<h2><small>00</small>Dữ liệu lưu ở đâu? (Theo từng loại dữ liệu &amp; Client / Server)</h2>
+<p>Bảng dưới đây trả lời nhanh từng loại dữ liệu (tài khoản, bài viết, chat, tố giác, tệp đính kèm…) đang được lưu ở phía nào, trong bảng/tệp nào và ở dạng chữ rõ, hàm băm hay bản mã.</p>
+<div class="storage-table-wrap">
+  <table class="storage-table">
+    <thead>
+      <tr>
+        <th>Loại dữ liệu</th>
+        <th>Lưu ở phía nào</th>
+        <th>Bảng / Tệp lưu trữ</th>
+        <th>Lưu dưới dạng gì</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Tài khoản &amp; Mật khẩu</td>
+        <td><span class="tag tag-srv">Server</span> Cụm 1</td>
+        <td><code>backend/app.db</code> → <code>users</code>, <code>login_attempts</code></td>
+        <td>Mã NV, họ tên, phòng ban, vai trò dạng chữ rõ; mật khẩu là <strong>băm <code>bcrypt</code></strong> (không lưu mật khẩu gốc). <code>login_attempts</code> chỉ giữ bộ đếm nhập sai.</td>
+      </tr>
+      <tr>
+        <td>Phiên đăng nhập (JWT / Cookie)</td>
+        <td><span class="tag tag-cli">Client</span></td>
+        <td>App Android: <strong>RAM</strong><br>Web Admin: Cookie <code>admin_token</code></td>
+        <td>Token <strong>JWT ký <code>HS256</code></strong> (chứa <code>sub</code>, <code>role</code>, <code>ver</code>). App Android chỉ giữ trên RAM (tắt hẳn app là mất); Web dùng cookie <code>HttpOnly</code>, <code>SameSite=Lax</code>.</td>
+      </tr>
+      <tr>
+        <td>Bài viết &amp; Bình luận</td>
+        <td><span class="tag tag-srv">Server</span> Cụm 1</td>
+        <td><code>backend/app.db</code> → <code>posts</code>, <code>comments</code>, <code>post_audiences</code>, <code>post_acknowledgements</code>, <code>anonymous_posts</code>, <code>post_reports</code></td>
+        <td>Tiêu đề, nội dung, bình luận dạng văn bản UTF-8. Nếu <strong>đăng ẩn danh</strong>: bỏ <code>author_id</code> (<code>NULL</code>), còn <code>user_id</code> tác giả được <strong>mã hóa AES-256-GCM chia 2 mảnh khóa</strong> (<code>board_share</code>, <code>compliance_share</code>).</td>
+      </tr>
+      <tr>
+        <td>Tệp đính kèm (Bảng tin / Chat)</td>
+        <td><span class="tag tag-srv">Server</span> Cụm 1 + Ổ đĩa</td>
+        <td>Metadata: <code>app.db</code> → <code>attachments</code><br>Nội dung: <code>backend/uploads/docs/&lt;uid&gt;.bin</code></td>
+        <td><strong>Mã hóa phong bì AES-256-GCM</strong> (mỗi tệp một <code>DEK</code> ngẫu nhiên bọc bằng <code>chat_content_kek</code> kèm AAD); ảnh đã tẩy EXIF/GPS.</td>
+      </tr>
+      <tr>
+        <td>Tin nhắn Chat nội bộ (riêng / nhóm)</td>
+        <td><span class="tag tag-srv">Server</span> Cụm 1</td>
+        <td><code>backend/app.db</code> → <code>conversations</code>, <code>conversation_members</code>, <code>chat_messages</code>, <code>message_reports</code>, <code>unmask_approvals</code></td>
+        <td>Nội dung <strong>luôn là bản mã AES-256-GCM</strong> (<code>DEK</code> riêng bọc bằng <code>chat_content_kek</code> + AAD). Tin ẩn danh bỏ <code>sender_id</code> (<code>NULL</code>) và niêm phong tên tác giả <strong>chia 2 mảnh khóa</strong>.</td>
+      </tr>
+      <tr>
+        <td>Hồ sơ tố giác ẩn danh</td>
+        <td><span class="tag tag-both">Server &amp; Client</span></td>
+        <td><strong>Server (Cụm 2):</strong> <code>app.db</code> → <code>whistle_cases</code> (không <code>user_id</code>/IP)<br><strong>Client:</strong> <code>vault_&lt;ownerId&gt;.db</code> → <code>vault_cases</code></td>
+        <td><strong>Server:</strong> tiêu đề &amp; mô tả là <strong>bản mã ECIES</strong> (<code>P-256 + HKDF + AES-256-GCM</code>), kèm <code>case_token</code>, <code>case_public_key</code>, chữ ký mù, <code>created_bucket</code> làm tròn giờ.<br><strong>Client:</strong> tệp <strong>SQLCipher AES-256</strong> lưu <code>case_token</code>, <code>case_private_key_hex</code>, tiêu đề, trạng thái.</td>
+      </tr>
+      <tr>
+        <td>Bằng chứng tố giác (Ảnh / Video / File)</td>
+        <td><span class="tag tag-srv">Server</span> Cụm 2 + Ổ đĩa</td>
+        <td>Tham chiếu: <code>app.db</code> → <code>case_evidences</code><br>Nội dung: <code>backend/uploads/evidences/&lt;uuid&gt;.enc</code></td>
+        <td>Định dạng <code>ATBMEV1</code>: nội dung &amp; tên tệp gốc <strong>mã hóa AES-256-GCM</strong> bằng <code>File_Key</code> ngẫu nhiên, <code>File_Key</code> <strong>bọc ECIES</strong> tới khóa Thanh tra; kèm mã băm SHA-256. Tệp tạm <code>cacheDir</code> trên máy xóa ngay sau khi gửi.</td>
+      </tr>
+      <tr>
+        <td>Chat E2EE trong hồ sơ tố giác</td>
+        <td><span class="tag tag-both">Server &amp; Client</span></td>
+        <td><strong>Server (Cụm 2):</strong> <code>app.db</code> → <code>case_messages</code><br><strong>Client:</strong> <code>vault_&lt;ownerId&gt;.db</code> → <code>vault_sent_messages</code></td>
+        <td><strong>Server:</strong> bản mã <strong>ECIES</strong> + chữ ký <strong>ECDSA</strong>; tin Thanh tra có thêm <code>officer_copy</code> mã hóa cho Thanh tra đọc lại.<br><strong>Client:</strong> bản gốc tin do người tố giác gửi lưu trong <strong>SQLCipher AES-256</strong> để đọc lại (mất khi Panic PIN).</td>
+      </tr>
+      <tr>
+        <td>Hạn mức (Quota)</td>
+        <td><span class="tag tag-srv">Server</span> Cụm 1</td>
+        <td><code>backend/app.db</code> → <code>blind_sign_quotas</code>, <code>anonymous_post_quotas</code></td>
+        <td>Chỉ lưu số lượt nguyên theo tuần (<code>YYYYWW</code>, tối đa 5) hoặc ngày (<code>YYYY-MM-DD</code>, tối đa 5) — <strong>không lưu giờ phút</strong>.</td>
+      </tr>
+      <tr>
+        <td>Khóa mật mã &amp; Mã khẩn cấp</td>
+        <td><span class="tag tag-both">Server &amp; Client</span></td>
+        <td><strong>Server:</strong> <code>backend/keys/</code> (<code>chmod 700/600</code>)<br><strong>Client:</strong> <code>Android Keystore</code> + <code>SharedPreferences</code></td>
+        <td><strong>Server:</strong> khóa RSA-2048, ECC P-256, các khóa KEK và <code>jwt_secret.key</code>.<br><strong>Client:</strong> Keystore giữ khóa phần cứng (<code>atbm_vault_kek</code>, <code>atbm_vault_owner_hmac</code>); <code>SharedPreferences</code> giữ passphrase đã bọc và <strong>băm <code>PBKDF2-HMAC-SHA256</code></strong> (120.000 vòng) của mã khẩn cấp.</td>
+      </tr>
+      <tr>
+        <td>Nhật ký (Audit &amp; Log kỹ thuật)</td>
+        <td><span class="tag tag-srv">Server</span> Cụm 1 + File</td>
+        <td><code>app.db</code> → <code>audit_logs</code><br>File: <code>backend/logs/app.log</code></td>
+        <td><code>audit_logs</code>: thao tác đặc quyền (Thanh tra/Admin/Giám đốc), không IP, không thao tác nhân viên thường.<br><code>app.log</code>: access log định danh (không IP), bỏ qua route <code>/api/v1/anonymous/*</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
 <div class="storage-map">
   <div class="storage-card">
     <h3><small>Client</small>Ứng dụng Android (trên điện thoại)</h3>

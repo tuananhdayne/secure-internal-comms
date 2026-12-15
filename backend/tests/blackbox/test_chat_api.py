@@ -228,3 +228,12 @@ def test_conversations_sorted_by_latest_message(users, group):
     _send(users, group, "alice", "nhom")
     ids = [c["id"] for c in client.get("/api/v1/chat/conversations", headers=users["bob"]["headers"]).json()]
     assert ids.index(group) < ids.index(direct)
+
+
+def test_conversation_preview_shows_last_message_without_revealing_anonymous_sender(users, group):
+    _send(users, group, "bob", "Hop luc 3 gio")
+    assert _conversation(users, "alice", group)["last_message_preview"] == "bob: Hop luc 3 gio"
+    assert _conversation(users, "bob", group)["last_message_preview"] == "Bạn: Hop luc 3 gio"
+    _send(users, group, "bob", "bi mat", anonymous=True)
+    for viewer in ("alice", "bob"):
+        assert _conversation(users, viewer, group)["last_message_preview"] == "Ẩn danh: bi mat"

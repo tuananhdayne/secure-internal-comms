@@ -33,6 +33,7 @@ class ConversationResponse(BaseModel):
     members: List[DirectoryUser]
     unread_count: int = 0
     last_message_at: Optional[datetime] = None
+    last_message_preview: Optional[str] = None
 
 
 class ChatMessageCreate(BaseModel):

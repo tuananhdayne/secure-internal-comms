@@ -41,7 +41,8 @@ def _directory_user(user: User) -> DirectoryUser:
 
 
 def _conversation_response(
-    conversation: Conversation, viewer: User, unread_count: int = 0, last_message_at: Optional[datetime] = None
+    conversation: Conversation, viewer: User, unread_count: int = 0,
+    last_message_at: Optional[datetime] = None, last_message_preview: Optional[str] = None,
 ) -> ConversationResponse:
     name = conversation.name or ""
     if conversation.type == "DIRECT":
@@ -54,6 +55,7 @@ def _conversation_response(
         members=[_directory_user(m.user) for m in conversation.members],
         unread_count=unread_count,
         last_message_at=last_message_at,
+        last_message_preview=last_message_preview,
     )
 
 
@@ -167,6 +169,35 @@ def _mark_read(db: Session, conversation_id: int, user_id: int, message_id: int)
     ).update({ConversationMember.last_read_message_id: message_id}, synchronize_session=False)
 
 
+PREVIEW_LENGTH = 80
+
+
+def _preview(message: ChatMessage, viewer: User) -> str:
+    """Một dòng xem trước tin cuối: "Bạn: …", "Ẩn danh: …" hoặc "<tên>: …"."""
+    if message.is_anonymous:
+        who = ANONYMOUS_NAME
+    elif message.sender_id == viewer.id:
+        who = "Bạn"
+    else:
+        who = message.sender.full_name.split()[-1]
+    text = HIDDEN_CONTENT if message.is_hidden else " ".join(_plain_content(message).split())
+    if len(text) > PREVIEW_LENGTH:
+        text = text[:PREVIEW_LENGTH - 1].rstrip() + "…"
+    return f"{who}: {text}"
+
+
+def _last_messages(db: Session, conversation_ids: List[int]) -> Dict[int, ChatMessage]:
+    if not conversation_ids:
+        return {}
+    latest_ids = (
+        db.query(func.max(ChatMessage.id))
+        .filter(ChatMessage.conversation_id.in_(conversation_ids))
+        .group_by(ChatMessage.conversation_id)
+    )
+    messages = db.query(ChatMessage).filter(ChatMessage.id.in_(latest_ids)).all()
+    return {m.conversation_id: m for m in messages}
+
+
 def list_conversations(db: Session, viewer: User) -> List[ConversationResponse]:
     conversations = (
         db.query(Conversation)
@@ -178,7 +209,14 @@ def list_conversations(db: Session, viewer: User) -> List[ConversationResponse]:
     activity = _activity(db, viewer)
     # Cuộc trò chuyện có tin mới nhất lên đầu; chưa có tin thì xếp theo thời điểm tạo.
     conversations.sort(key=lambda c: activity.get(c.id, (0, None))[1] or c.created_at, reverse=True)
-    return [_conversation_response(c, viewer, *activity.get(c.id, (0, None))) for c in conversations]
+    last = _last_messages(db, [c.id for c in conversations])
+    return [
+        _conversation_response(
+            c, viewer, *activity.get(c.id, (0, None)),
+            last_message_preview=_preview(last[c.id], viewer) if c.id in last else None,
+        )
+        for c in conversations
+    ]
 
 
 def unread_total(db: Session, viewer: User) -> int:

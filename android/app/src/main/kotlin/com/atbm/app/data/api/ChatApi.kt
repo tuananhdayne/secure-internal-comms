@@ -22,7 +22,8 @@ data class ConversationItem(
     @SerializedName("is_owner") val isOwner: Boolean,
     @SerializedName("members") val members: List<DirectoryUser>,
     @SerializedName("unread_count") val unreadCount: Int = 0,
-    @SerializedName("last_message_at") val lastMessageAt: String? = null
+    @SerializedName("last_message_at") val lastMessageAt: String? = null,
+    @SerializedName("last_message_preview") val lastMessagePreview: String? = null
 )
 
 data class UnreadCountResponse(@SerializedName("count") val count: Int)

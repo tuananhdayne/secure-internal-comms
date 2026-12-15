@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sơ đồ luồng chức năng · Cổng Nội Bộ</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--paper:#f7f7f5;--ink:#0f172a;--muted:#475569;--accent:#2547d0;--rule:rgba(15,23,42,.12);
+--sans:'Be Vietnam Pro',system-ui,sans-serif;--serif:'Noto Serif',Georgia,serif;--mono:'IBM Plex Mono',ui-monospace,monospace}
+body{font-family:var(--sans);background:var(--paper);color:var(--ink);line-height:1.55;padding:3rem 1.5rem}
+.page{max-width:1240px;margin:0 auto}
+.eyebrow{font-family:var(--mono);font-size:.72rem;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem}
+h1{font-family:var(--serif);font-weight:400;font-size:clamp(1.7rem,2.6vw + .8rem,2.4rem);line-height:1.15;letter-spacing:-.01em;margin-bottom:.8rem}
+.lead{max-width:760px;color:var(--muted);margin-bottom:1.6rem}
+nav.toc{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:.4rem 1.5rem;margin-bottom:3rem;padding:1rem 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+nav.toc a{color:var(--ink);text-decoration:none;font-size:.95rem}
+nav.toc a span{font-family:var(--mono);color:var(--accent);margin-right:.5rem}
+nav.toc a:hover{color:var(--accent)}
+section{margin-bottom:4rem;scroll-margin-top:1rem}
+h2{font-family:var(--serif);font-weight:400;font-size:1.6rem;line-height:1.2;margin-bottom:.4rem}
+h2 small{font-family:var(--mono);font-size:.8rem;color:var(--accent);margin-right:.6rem;vertical-align:middle}
+section > p{max-width:780px;color:var(--muted);margin-bottom:1rem}
+.figure{overflow-x:auto;border:1px solid var(--rule);border-radius:8px;background:var(--paper);margin-bottom:1rem}
+.figure svg{display:block;width:100%}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th{font-family:var(--mono);font-size:.7rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:left;padding:.5rem .6rem;border-bottom:1px solid var(--ink)}
+td{padding:.55rem .6rem;border-bottom:1px solid var(--rule);vertical-align:top}
+td:first-child{font-family:var(--mono);color:var(--accent);font-weight:600;width:2.2rem}
+td:nth-child(2){font-weight:600;width:10rem}
+td:nth-child(4){color:var(--muted)}
+td:nth-child(5){color:var(--muted);width:15rem}
+code{font-family:var(--mono);font-size:.85em;background:rgba(37,71,208,.07);padding:0 .25em;border-radius:3px}
+.tablewrap{overflow-x:auto}
+footer{color:var(--muted);font-size:.85rem;border-top:1px solid var(--rule);padding-top:1rem}
+@media print{body{padding:0}section{break-inside:avoid-page}.figure{border:none}}
+</style>
+</head>
+<body>
+<div class="page">
+<p class="eyebrow">Swimlane · Cổng Nội Bộ (ATBM)</p>
+<h1>Sơ đồ luồng từng chức năng</h1>
+<p class="lead">Mỗi sơ đồ đọc từ trái sang phải; mỗi làn là một tác nhân (người hoặc thành phần hệ thống). Ô viền xanh là bước bảo mật then chốt của luồng. Bảng dưới mỗi sơ đồ giải thích từng bước, kỹ thuật an toàn được dùng và điều xảy ra khi có lỗi. Chi tiết kỹ thuật: <code>docs/ky-thuat-atbm.md</code>.</p>
+<nav class="toc"><a href="#dang-nhap"><span>01</span>Đăng nhập và phiên làm việc</a><a href="#bang-tin"><span>02</span>Đăng bài và đọc bảng tin</a><a href="#tro-chuyen"><span>03</span>Trò chuyện và báo tin nhắn mới</a><a href="#gui-to-giac"><span>04</span>Gửi tố giác ẩn danh (chữ ký mù)</a><a href="#theo-doi-ho-so"><span>05</span>Theo dõi hồ sơ và trao đổi mã hóa đầu cuối</a><a href="#thanh-tra-xu-ly"><span>06</span>Ban Thanh tra xử lý hồ sơ trên cổng web</a><a href="#mo-danh-tinh"><span>07</span>Mở danh tính nội dung ẩn danh bị báo cáo</a><a href="#quan-tri"><span>08</span>Quản trị tài khoản và mật khẩu tạm</a><a href="#xoa-nhanh"><span>09</span>Xóa nhanh dữ liệu tố giác trên máy</a></nav>
+<section id="dang-nhap">
+<h2><small>01</small>Đăng nhập và phiên làm việc</h2>
+<p>Nhân viên, Ban Thanh tra, Ban Giám đốc đăng nhập ứng dụng bằng mã nhân viên và mật khẩu. Mọi yêu cầu sau đó mang JWT; máy chủ kiểm lại phiên và quyền ở từng API.</p>
+<div class="figure"><svg viewBox="0 0 2064 544" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="dang-nhap-title dang-nhap-desc" style="min-width:2064px">
+<title id="dang-nhap-title">Đăng nhập và phiên làm việc</title>
+<desc id="dang-nhap-desc">Sơ đồ làn: đăng nhập và phiên làm việc, gồm Nhập mã nhân viên và mật khẩu; Gửi qua HTTPS; Chặn đoán mật khẩu; Đọc tài khoản; So mật khẩu thời gian hằng; Kiểm khóa, quyền, mật khẩu tạm; Cấp JWT; Bắt đổi mật khẩu nếu là mật khẩu tạm; Mọi API: kiểm JWT, phiên và quyền.</desc>
+<defs><marker id="dang-nhap-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker><marker id="dang-nhap-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2547d0"/></marker></defs>
+<rect width="2064" height="544" fill="#f7f7f5"/>
+<line x1="16" y1="16" x2="2056" y2="16" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="76" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Người dùng</text>
+<rect x="16" y="128" width="2040" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="128" x2="2056" y2="128" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="188" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Ứng dụng</text>
+<line x1="16" y1="240" x2="2056" y2="240" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="300" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Máy chủ</text>
+<rect x="16" y="352" width="2040" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="352" x2="2056" y2="352" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="412" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">CSDL định danh</text>
+<line x1="16" y1="464" x2="2056" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<line x1="152" y1="16" x2="152" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<path d="M 344,72 H 354 Q 362,72 362,80 V 176 Q 362,184 370,184 H 378" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#dang-nhap-arrow)"/>
+<path d="M 556,184 H 566 Q 574,184 574,192 V 288 Q 574,296 582,296 H 590" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#dang-nhap-arrow)"/>
+<path d="M 768,296 H 778 Q 786,296 786,304 V 400 Q 786,408 794,408 H 802" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#dang-nhap-arrow)"/>
+<path d="M 980,408 H 990 Q 998,408 998,400 V 304 Q 998,296 1006,296 H 1014" fill="none" stroke="#2547d0" stroke-width="1.2" marker-end="url(#dang-nhap-arrow-accent)"/>
+<line x1="1192" y1="296" x2="1226" y2="296" stroke="#475569" stroke-width="1.2" marker-end="url(#dang-nhap-arrow)"/>
+<line x1="1404" y1="296" x2="1438" y2="296" stroke="#475569" stroke-width="1.2" marker-end="url(#dang-nhap-arrow)"/>
+<path d="M 1616,296 H 1626 Q 1634,296 1634,288 V 192 Q 1634,184 1642,184 H 1650" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#dang-nhap-arrow)"/>
+<path d="M 1828,184 H 1838 Q 1846,184 1846,192 V 288 Q 1846,296 1854,296 H 1862" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#dang-nhap-arrow)"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="176" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="184" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">1</text>
+<text x="176" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Nhập mã nhân viên</text>
+<text x="176" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">và mật khẩu</text>
+<text x="176" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">LoginScreen</text>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="388" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="396" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">2</text>
+<text x="388" y="188" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Gửi qua HTTPS</text>
+<text x="388" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">TLS + ghim chứng chỉ</text>
+<rect x="592" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="592" y="256" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="600" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="608" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">3</text>
+<text x="600" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Chặn đoán</text>
+<text x="600" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">mật khẩu</text>
+<text x="600" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">login_throttle · 429</text>
+<rect x="804" y="368" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="804" y="368" width="176" height="80" rx="6" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<rect x="812" y="376" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="820" y="386" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">4</text>
+<text x="812" y="412" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Đọc tài khoản</text>
+<text x="812" y="439" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">users.password_hash</text>
+<rect x="1016" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1016" y="256" width="176" height="80" rx="6" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<rect x="1024" y="264" width="16" height="14" rx="2" fill="#2547d0"/>
+<text x="1032" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">5</text>
+<text x="1024" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">So mật khẩu</text>
+<text x="1024" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">thời gian hằng</text>
+<text x="1024" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">bcrypt + hash giả</text>
+<rect x="1228" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1228" y="256" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="1236" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1244" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">6</text>
+<text x="1236" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Kiểm khóa, quyền,</text>
+<text x="1236" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">mật khẩu tạm</text>
+<text x="1236" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">is_active · 72h</text>
+<rect x="1440" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1440" y="256" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="1448" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1456" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">7</text>
+<text x="1448" y="300" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Cấp JWT</text>
+<text x="1448" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">sub · role · ver</text>
+<rect x="1652" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1652" y="144" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="1660" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1668" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">8</text>
+<text x="1660" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Bắt đổi mật khẩu</text>
+<text x="1660" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">nếu là mật khẩu tạm</text>
+<text x="1660" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">must_change_password</text>
+<rect x="1864" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1864" y="256" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="1872" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1880" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">9</text>
+<text x="1872" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Mọi API: kiểm JWT,</text>
+<text x="1872" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">phiên và quyền</text>
+<text x="1872" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">require_permission</text>
+<rect x="16" y="500" width="20" height="12" rx="2" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<text x="44" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Người dùng thao tác</text>
+<rect x="208" y="500" width="20" height="12" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<text x="236" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hệ thống xử lý</text>
+<rect x="364" y="500" width="20" height="12" rx="2" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<text x="392" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu trữ</text>
+<rect x="470" y="500" width="20" height="12" rx="2" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<text x="498" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Bước bảo mật then chốt</text>
+</svg></div>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Ai</th><th>Việc xảy ra</th><th>An toàn bảo mật</th><th>Khi lỗi</th></tr></thead><tbody><tr><td>1</td><td>Người dùng</td><td>Nhập mã nhân viên và mật khẩu.</td><td>Ô mật khẩu ẩn ký tự; bản phát hành chặn chụp màn hình.</td><td>—</td></tr><tr><td>2</td><td>Ứng dụng</td><td>Gửi <code>POST /api/v1/auth/login</code>.</td><td>Chỉ HTTPS; bản phát hành ghim chứng chỉ máy chủ nên proxy chặn giữa không đọc được.</td><td>Mất mạng → báo “Mất kết nối máy chủ”.</td></tr><tr><td>3</td><td>Máy chủ</td><td>Kiểm số lần sai gần đây của mã nhân viên.</td><td>Chống dò mật khẩu: sai nhiều lần bị tạm khóa, trả 429 kèm thời gian chờ.</td><td>429 + Retry-After.</td></tr><tr><td>4</td><td>CSDL</td><td>Tìm tài khoản theo mã nhân viên.</td><td>Chỉ lưu băm bcrypt, không lưu mật khẩu rõ.</td><td>Không có tài khoản → vẫn đi tiếp bước 5 với hash giả.</td></tr><tr><td>5</td><td>Máy chủ</td><td>So mật khẩu bằng bcrypt.</td><td>Mã không tồn tại vẫn so với một hash giả → thời gian trả lời như nhau, không dò được mã nhân viên nào có thật.</td><td>Sai → “Mã nhân viên hoặc mật khẩu không chính xác”.</td></tr><tr><td>6</td><td>Máy chủ</td><td>Kiểm tài khoản bị khóa, vai trò có được dùng app, mật khẩu tạm còn hạn 72 giờ.</td><td>Quản trị viên chỉ dùng cổng web; mật khẩu tạm hết hạn phải xin cấp lại.</td><td>403 với lời nhắn liên hệ Quản trị viên.</td></tr><tr><td>7</td><td>Máy chủ</td><td>Ký JWT chứa id, vai trò, <code>ver</code> = token_version.</td><td>Đổi mật khẩu / bị khóa làm tăng token_version → mọi JWT cũ mất hiệu lực ngay.</td><td>—</td></tr><tr><td>8</td><td>Ứng dụng</td><td>Nếu mật khẩu là mật khẩu tạm: chuyển thẳng tới màn đổi mật khẩu.</td><td>Mật khẩu tạm do Quản trị viên biết, nên phải đổi trước khi dùng.</td><td>Bấm Hủy → đăng xuất.</td></tr><tr><td>9</td><td>Máy chủ</td><td>Mỗi API kiểm chữ ký JWT, hạn, <code>ver</code>, cờ phải đổi mật khẩu và quyền của vai trò.</td><td>Phân quyền RBAC + kiểm theo đối tượng (vd. chỉ thành viên mới đọc được nhóm).</td><td>401 → app về màn đăng nhập; 403/404 → báo không có quyền.</td></tr></tbody></table></div>
+</section>
+<section id="bang-tin">
+<h2><small>02</small>Đăng bài và đọc bảng tin</h2>
+<p>Bài viết có thể gửi toàn công ty hoặc một số phòng ban, kèm tệp, yêu cầu xác nhận đã đọc; nhân viên được đăng ẩn danh trong hạn mức.</p>
+<div class="figure"><svg viewBox="0 0 1852 544" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="bang-tin-title bang-tin-desc" style="min-width:1852px">
+<title id="bang-tin-title">Đăng bài và đọc bảng tin</title>
+<desc id="bang-tin-desc">Sơ đồ làn: đăng bài và đọc bảng tin, gồm Soạn bài, chọn người nhận; Gửi bài kèm JWT; Kiểm quyền và giới hạn tần suất; Bài ẩn danh: trừ lượt, niêm phong tên; Lưu bài; Tải tệp đính kèm; Lọc bài theo phòng ban người xem; Hiển thị có chữ chìm động.</desc>
+<defs><marker id="bang-tin-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker><marker id="bang-tin-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2547d0"/></marker></defs>
+<rect width="1852" height="544" fill="#f7f7f5"/>
+<line x1="16" y1="16" x2="1844" y2="16" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="76" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Nhân viên</text>
+<rect x="16" y="128" width="1828" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="128" x2="1844" y2="128" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="188" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Ứng dụng</text>
+<line x1="16" y1="240" x2="1844" y2="240" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="300" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Máy chủ</text>
+<rect x="16" y="352" width="1828" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="352" x2="1844" y2="352" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="412" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">CSDL định danh</text>
+<line x1="16" y1="464" x2="1844" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<line x1="152" y1="16" x2="152" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<path d="M 344,72 H 354 Q 362,72 362,80 V 176 Q 362,184 370,184 H 378" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#bang-tin-arrow)"/>
+<path d="M 556,184 H 566 Q 574,184 574,192 V 288 Q 574,296 582,296 H 590" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#bang-tin-arrow)"/>
+<line x1="768" y1="296" x2="802" y2="296" stroke="#2547d0" stroke-width="1.2" marker-end="url(#bang-tin-arrow-accent)"/>
+<path d="M 980,296 H 990 Q 998,296 998,304 V 400 Q 998,408 1006,408 H 1014" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#bang-tin-arrow)"/>
+<path d="M 1192,408 H 1202 Q 1210,408 1210,400 V 192 Q 1210,184 1218,184 H 1226" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#bang-tin-arrow)"/>
+<path d="M 1404,184 H 1414 Q 1422,184 1422,192 V 288 Q 1422,296 1430,296 H 1438" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#bang-tin-arrow)"/>
+<path d="M 1616,296 H 1626 Q 1634,296 1634,288 V 192 Q 1634,184 1642,184 H 1650" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#bang-tin-arrow)"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="176" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="184" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">1</text>
+<text x="176" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Soạn bài, chọn</text>
+<text x="176" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">người nhận</text>
+<text x="176" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">phòng ban · ẩn danh</text>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="388" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="396" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">2</text>
+<text x="388" y="188" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Gửi bài kèm JWT</text>
+<text x="388" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">POST /posts</text>
+<rect x="592" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="592" y="256" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="600" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="608" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">3</text>
+<text x="600" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Kiểm quyền và</text>
+<text x="600" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">giới hạn tần suất</text>
+<text x="600" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">POST_CREATE · 5/phút</text>
+<rect x="804" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="804" y="256" width="176" height="80" rx="6" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<rect x="812" y="264" width="16" height="14" rx="2" fill="#2547d0"/>
+<text x="820" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">4</text>
+<text x="812" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Bài ẩn danh: trừ</text>
+<text x="812" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">lượt, niêm phong tên</text>
+<text x="812" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">5/ngày · 2 phần khóa</text>
+<rect x="1016" y="368" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1016" y="368" width="176" height="80" rx="6" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<rect x="1024" y="376" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1032" y="386" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">5</text>
+<text x="1024" y="412" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu bài</text>
+<text x="1024" y="439" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">posts · audience</text>
+<rect x="1228" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1228" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="1236" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1244" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">6</text>
+<text x="1236" y="188" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Tải tệp đính kèm</text>
+<text x="1236" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">PDF·ảnh·Office ≤10MB</text>
+<rect x="1440" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1440" y="256" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="1448" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1456" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">7</text>
+<text x="1448" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lọc bài theo</text>
+<text x="1448" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">phòng ban người xem</text>
+<text x="1448" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">GET /posts</text>
+<rect x="1652" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1652" y="144" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="1660" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1668" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">8</text>
+<text x="1660" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hiển thị có</text>
+<text x="1660" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">chữ chìm động</text>
+<text x="1660" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">mã NV + thời gian</text>
+<rect x="16" y="500" width="20" height="12" rx="2" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<text x="44" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Người dùng thao tác</text>
+<rect x="208" y="500" width="20" height="12" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<text x="236" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hệ thống xử lý</text>
+<rect x="364" y="500" width="20" height="12" rx="2" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<text x="392" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu trữ</text>
+<rect x="470" y="500" width="20" height="12" rx="2" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<text x="498" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Bước bảo mật then chốt</text>
+</svg></div>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Ai</th><th>Việc xảy ra</th><th>An toàn bảo mật</th><th>Khi lỗi</th></tr></thead><tbody><tr><td>1</td><td>Nhân viên</td><td>Nhấn “Chia sẻ thông báo hoặc ý kiến…”, nhập tiêu đề, nội dung, chọn phòng ban (trống = toàn công ty), tệp, tùy chọn ẩn danh.</td><td>Bài ẩn danh không cho kèm tệp (tệp có thể lộ người gửi).</td><td>—</td></tr><tr><td>2</td><td>Ứng dụng</td><td>Gửi bài với JWT trong header.</td><td>HTTPS + JWT.</td><td>Lỗi mạng → báo, giữ nguyên nội dung đang soạn.</td></tr><tr><td>3</td><td>Máy chủ</td><td>Kiểm quyền đăng bài; quyền ghim / yêu cầu xác nhận chỉ cho Ban Giám đốc, Quản trị; tối đa 5 bài thường mỗi phút.</td><td>Chống spam bằng đếm theo người, nguyên tử trong CSDL.</td><td>429 “gửi quá nhanh”.</td></tr><tr><td>4</td><td>Máy chủ</td><td>Nếu ẩn danh: trừ 1 lượt (tối đa 5/ngày, chung với tin nhắn nhóm) và mã hóa danh tính tách 2 phần (Ban Giám đốc / Ban Thanh tra).</td><td>Không ai một mình mở được tên người đăng; quota chỉ lưu ngày, không lưu giờ.</td><td>Hết lượt → 429.</td></tr><tr><td>5</td><td>CSDL</td><td>Lưu bài, danh sách phòng ban nhận, phần danh tính đã niêm phong.</td><td>Bài ẩn danh không có author_id rõ.</td><td>—</td></tr><tr><td>6</td><td>Ứng dụng</td><td>Tải từng tệp lên bài vừa tạo.</td><td>Máy chủ kiểm đuôi + nội dung thật, giới hạn 10 MB, lưu tệp dạng bản mã.</td><td>Tệp sai loại → đăng bài vẫn thành công, báo số tệp lỗi.</td></tr><tr><td>7</td><td>Máy chủ</td><td>Trả bài toàn công ty + bài gửi phòng ban của người xem; kèm bình luận, trạng thái đã đọc.</td><td>Kiểm theo đối tượng: không xem được bài của phòng khác.</td><td>—</td></tr><tr><td>8</td><td>Ứng dụng</td><td>Hiển thị thẻ bài, “Xem thêm”, bình luận, “Tôi đã đọc”, “Ai đã đọc?”.</td><td>Chữ chìm ghi mã nhân viên + thời gian để truy ra ảnh chụp bằng máy khác.</td><td>—</td></tr></tbody></table></div>
+</section>
+<section id="tro-chuyen">
+<h2><small>03</small>Trò chuyện và báo tin nhắn mới</h2>
+<p>Tin nhắn riêng và nhóm được mã hóa khi lưu; người nhận biết có tin mới nhờ số tin chưa đọc trên tab Trò chuyện và trong danh sách.</p>
+<div class="figure"><svg viewBox="0 0 1852 544" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="tro-chuyen-title tro-chuyen-desc" style="min-width:1852px">
+<title id="tro-chuyen-title">Trò chuyện và báo tin nhắn mới</title>
+<desc id="tro-chuyen-desc">Sơ đồ làn: trò chuyện và báo tin nhắn mới, gồm Nhập tin (thường / ẩn danh); Kiểm thành viên và tần suất; Mã hóa phong bì tin nhắn; Lưu bản mã; Dời mốc đã đọc của người gửi; Hỏi số tin chưa đọc mỗi 10 giây; Thấy huy hiệu, cuộc trò chuyện in đậm; Mở trò chuyện: giải mã, đánh dấu đã đọc.</desc>
+<defs><marker id="tro-chuyen-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker><marker id="tro-chuyen-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2547d0"/></marker></defs>
+<rect width="1852" height="544" fill="#f7f7f5"/>
+<line x1="16" y1="16" x2="1844" y2="16" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="76" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Người gửi</text>
+<rect x="16" y="128" width="1828" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="128" x2="1844" y2="128" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="188" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Máy chủ</text>
+<line x1="16" y1="240" x2="1844" y2="240" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="300" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">CSDL định danh</text>
+<rect x="16" y="352" width="1828" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="352" x2="1844" y2="352" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="412" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Người nhận</text>
+<line x1="16" y1="464" x2="1844" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<line x1="152" y1="16" x2="152" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<path d="M 344,72 H 354 Q 362,72 362,80 V 176 Q 362,184 370,184 H 378" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#tro-chuyen-arrow)"/>
+<line x1="556" y1="184" x2="590" y2="184" stroke="#2547d0" stroke-width="1.2" marker-end="url(#tro-chuyen-arrow-accent)"/>
+<path d="M 768,184 H 778 Q 786,184 786,192 V 288 Q 786,296 794,296 H 802" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#tro-chuyen-arrow)"/>
+<path d="M 980,296 H 990 Q 998,296 998,288 V 192 Q 998,184 1006,184 H 1014" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#tro-chuyen-arrow)"/>
+<path d="M 1192,184 H 1202 Q 1210,184 1210,192 V 400 Q 1210,408 1218,408 H 1226" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#tro-chuyen-arrow)"/>
+<line x1="1404" y1="408" x2="1438" y2="408" stroke="#475569" stroke-width="1.2" marker-end="url(#tro-chuyen-arrow)"/>
+<path d="M 1616,408 H 1626 Q 1634,408 1634,400 V 192 Q 1634,184 1642,184 H 1650" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#tro-chuyen-arrow)"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="176" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="184" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">1</text>
+<text x="176" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Nhập tin</text>
+<text x="176" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">(thường / ẩn danh)</text>
+<text x="176" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">ChatScreen</text>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="388" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="396" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">2</text>
+<text x="388" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Kiểm thành viên</text>
+<text x="388" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">và tần suất</text>
+<text x="388" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">30 tin/phút</text>
+<rect x="592" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="592" y="144" width="176" height="80" rx="6" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<rect x="600" y="152" width="16" height="14" rx="2" fill="#2547d0"/>
+<text x="608" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">3</text>
+<text x="600" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Mã hóa phong bì</text>
+<text x="600" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">tin nhắn</text>
+<text x="600" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">DEK · AES-256-GCM</text>
+<rect x="804" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="804" y="256" width="176" height="80" rx="6" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<rect x="812" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="820" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">4</text>
+<text x="812" y="300" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu bản mã</text>
+<text x="812" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">ẩn danh: không sender_id</text>
+<rect x="1016" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1016" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="1024" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1032" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">5</text>
+<text x="1024" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Dời mốc đã đọc</text>
+<text x="1024" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">của người gửi</text>
+<text x="1024" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">last_read_message_id</text>
+<rect x="1228" y="368" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1228" y="368" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="1236" y="376" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1244" y="386" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">6</text>
+<text x="1236" y="406" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hỏi số tin</text>
+<text x="1236" y="420" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">chưa đọc mỗi 10 giây</text>
+<text x="1236" y="439" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">GET /chat/unread-count</text>
+<rect x="1440" y="368" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1440" y="368" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="1448" y="376" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1456" y="386" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">7</text>
+<text x="1448" y="406" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Thấy huy hiệu,</text>
+<text x="1448" y="420" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">cuộc trò chuyện in đậm</text>
+<text x="1448" y="439" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">unread_count · preview</text>
+<rect x="1652" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1652" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="1660" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1668" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">8</text>
+<text x="1660" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Mở trò chuyện: giải</text>
+<text x="1660" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">mã, đánh dấu đã đọc</text>
+<text x="1660" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">GET …/messages</text>
+<rect x="16" y="500" width="20" height="12" rx="2" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<text x="44" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Người dùng thao tác</text>
+<rect x="208" y="500" width="20" height="12" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<text x="236" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hệ thống xử lý</text>
+<rect x="364" y="500" width="20" height="12" rx="2" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<text x="392" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu trữ</text>
+<rect x="470" y="500" width="20" height="12" rx="2" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<text x="498" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Bước bảo mật then chốt</text>
+</svg></div>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Ai</th><th>Việc xảy ra</th><th>An toàn bảo mật</th><th>Khi lỗi</th></tr></thead><tbody><tr><td>1</td><td>Người gửi</td><td>Gõ tin, bấm gửi; trong nhóm có thể bật mặt nạ để gửi ẩn danh.</td><td>Tin ẩn danh của mình chỉ được nhớ trong bộ nhớ (không ghi ra máy).</td><td>—</td></tr><tr><td>2</td><td>Máy chủ</td><td>Kiểm người gửi là thành viên cuộc trò chuyện; tin thường tối đa 30/phút; tin ẩn danh trừ hạn mức 5/ngày.</td><td>Kiểm theo đối tượng: người ngoài nhóm nhận 404.</td><td>429 → “gửi quá nhanh” / “hết lượt ẩn danh”.</td></tr><tr><td>3</td><td>Máy chủ</td><td>Mỗi tin một khóa DEK ngẫu nhiên; nội dung mã hóa AES-256-GCM, DEK được bọc bằng khóa chính; ràng buộc mã cuộc trò chuyện + mã tin.</td><td>Lộ tệp CSDL không đọc được tin; tráo bản mã sang cuộc khác thì giải mã thất bại.</td><td>—</td></tr><tr><td>4</td><td>CSDL</td><td>Lưu bản mã. Tin ẩn danh không lưu người gửi; danh tính niêm phong 2 phần.</td><td>Quản trị viên CSDL không biết ai gửi tin ẩn danh.</td><td>—</td></tr><tr><td>5</td><td>Máy chủ</td><td>Mốc đã đọc của người gửi dời lên tin vừa gửi (tin của mình không tính là mới).</td><td>Mốc chỉ tăng, không lùi.</td><td>—</td></tr><tr><td>6</td><td>Người nhận</td><td>App hỏi tổng số tin chưa đọc mỗi 10 giây; danh sách trò chuyện tự tải lại mỗi 5 giây.</td><td>Có JWT, chỉ đếm các cuộc người đó là thành viên.</td><td>Mất mạng → giữ số cũ, thử lại.</td></tr><tr><td>7</td><td>Người nhận</td><td>Tab Trò chuyện có số đỏ; cuộc trò chuyện có tin mới in đậm, có số, xem trước tin cuối, lên đầu danh sách.</td><td>Xem trước tin ẩn danh chỉ hiện “Ẩn danh: …”.</td><td>—</td></tr><tr><td>8</td><td>Máy chủ</td><td>Mở cuộc trò chuyện: giải mã tin, dời mốc đã đọc lên tin mới nhất → số chưa đọc về 0.</td><td>Người mới vào nhóm bắt đầu từ mốc hiện tại, không bị báo cả lịch sử.</td><td>Đang đọc tin cũ → hiện nút “N tin mới” thay vì tự cuộn.</td></tr></tbody></table></div>
+</section>
+<section id="gui-to-giac">
+<h2><small>04</small>Gửi tố giác ẩn danh (chữ ký mù)</h2>
+<p>Máy chủ xác nhận người gửi là nhân viên thật (để chống spam) nhưng không thể nối hồ sơ với người gửi: hai cụm máy chủ tách biệt, chữ ký mù, thời gian làm tròn.</p>
+<div class="figure"><svg viewBox="0 0 1852 544" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="gui-to-giac-title gui-to-giac-desc" style="min-width:1852px">
+<title id="gui-to-giac-title">Gửi tố giác ẩn danh (chữ ký mù)</title>
+<desc id="gui-to-giac-desc">Sơ đồ làn: gửi tố giác ẩn danh (chữ ký mù), gồm Soạn, làm sạch siêu dữ liệu tệp; Mã hóa gửi riêng Ban Thanh tra; Sinh mã hồ sơ, làm mù thông điệp; Trừ lượt trong ngày rồi ký mù; Gỡ mù, chờ ngẫu nhiên; Kiểm chữ ký trước khi ghi tệp; Lưu hồ sơ, giờ làm tròn; Cất mã hồ sơ vào kho mã hóa.</desc>
+<defs><marker id="gui-to-giac-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker><marker id="gui-to-giac-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2547d0"/></marker></defs>
+<rect width="1852" height="544" fill="#f7f7f5"/>
+<line x1="16" y1="16" x2="1844" y2="16" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="68" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Ứng dụng</text>
+<text x="28" y="84" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">người tố giác</text>
+<rect x="16" y="128" width="1828" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="128" x2="1844" y2="128" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="180" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Máy chủ</text>
+<text x="28" y="196" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">định danh (JWT)</text>
+<line x1="16" y1="240" x2="1844" y2="240" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="292" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Máy chủ ẩn danh</text>
+<text x="28" y="308" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">(không JWT)</text>
+<rect x="16" y="352" width="1828" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="352" x2="1844" y2="352" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="412" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">CSDL ẩn danh</text>
+<line x1="16" y1="464" x2="1844" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<line x1="152" y1="16" x2="152" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<line x1="344" y1="72" x2="378" y2="72" stroke="#475569" stroke-width="1.2" marker-end="url(#gui-to-giac-arrow)"/>
+<line x1="556" y1="72" x2="590" y2="72" stroke="#475569" stroke-width="1.2" marker-end="url(#gui-to-giac-arrow)"/>
+<path d="M 768,72 H 778 Q 786,72 786,80 V 176 Q 786,184 794,184 H 802" fill="none" stroke="#2547d0" stroke-width="1.2" marker-end="url(#gui-to-giac-arrow-accent)"/>
+<path d="M 980,184 H 990 Q 998,184 998,176 V 80 Q 998,72 1006,72 H 1014" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#gui-to-giac-arrow)"/>
+<path d="M 1192,72 H 1202 Q 1210,72 1210,80 V 288 Q 1210,296 1218,296 H 1226" fill="none" stroke="#2547d0" stroke-width="1.2" marker-end="url(#gui-to-giac-arrow-accent)"/>
+<path d="M 1404,296 H 1414 Q 1422,296 1422,304 V 400 Q 1422,408 1430,408 H 1438" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#gui-to-giac-arrow)"/>
+<path d="M 1616,408 H 1626 Q 1634,408 1634,400 V 80 Q 1634,72 1642,72 H 1650" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#gui-to-giac-arrow)"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="176" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="184" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">1</text>
+<text x="176" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Soạn, làm sạch</text>
+<text x="176" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">siêu dữ liệu tệp</text>
+<text x="176" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">EXIF · GPS · tên tệp</text>
+<rect x="380" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="380" y="32" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="388" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="396" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">2</text>
+<text x="388" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Mã hóa gửi riêng</text>
+<text x="388" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Ban Thanh tra</text>
+<text x="388" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">ECIES P-256</text>
+<rect x="592" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="592" y="32" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="600" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="608" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">3</text>
+<text x="600" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Sinh mã hồ sơ,</text>
+<text x="600" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">làm mù thông điệp</text>
+<text x="600" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">case_token · blind</text>
+<rect x="804" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="804" y="144" width="176" height="80" rx="6" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<rect x="812" y="152" width="16" height="14" rx="2" fill="#2547d0"/>
+<text x="820" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">4</text>
+<text x="812" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Trừ lượt trong</text>
+<text x="812" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">ngày rồi ký mù</text>
+<text x="812" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">RSABSSA · 1/ngày</text>
+<rect x="1016" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1016" y="32" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="1024" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1032" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">5</text>
+<text x="1024" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Gỡ mù, chờ</text>
+<text x="1024" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">ngẫu nhiên</text>
+<text x="1024" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">20–60 giây</text>
+<rect x="1228" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1228" y="256" width="176" height="80" rx="6" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<rect x="1236" y="264" width="16" height="14" rx="2" fill="#2547d0"/>
+<text x="1244" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">6</text>
+<text x="1236" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Kiểm chữ ký</text>
+<text x="1236" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">trước khi ghi tệp</text>
+<text x="1236" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">s^e mod N = H(m)</text>
+<rect x="1440" y="368" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1440" y="368" width="176" height="80" rx="6" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<rect x="1448" y="376" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1456" y="386" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">7</text>
+<text x="1448" y="406" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu hồ sơ,</text>
+<text x="1448" y="420" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">giờ làm tròn</text>
+<text x="1448" y="439" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">created_bucket</text>
+<rect x="1652" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1652" y="32" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="1660" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1668" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">8</text>
+<text x="1660" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Cất mã hồ sơ</text>
+<text x="1660" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">vào kho mã hóa</text>
+<text x="1660" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">SQLCipher · Keystore</text>
+<rect x="16" y="500" width="20" height="12" rx="2" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<text x="44" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Người dùng thao tác</text>
+<rect x="208" y="500" width="20" height="12" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<text x="236" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hệ thống xử lý</text>
+<rect x="364" y="500" width="20" height="12" rx="2" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<text x="392" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu trữ</text>
+<rect x="470" y="500" width="20" height="12" rx="2" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<text x="498" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Bước bảo mật then chốt</text>
+</svg></div>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Ai</th><th>Việc xảy ra</th><th>An toàn bảo mật</th><th>Khi lỗi</th></tr></thead><tbody><tr><td>1</td><td>Ứng dụng</td><td>Chọn loại vấn đề, tiêu đề, mô tả, bằng chứng; xem lại ở bước 2.</td><td>Xóa EXIF/GPS/thiết bị trong ảnh, video, ghi âm và đổi tên tệp trước khi gửi.</td><td>Tệp không đọc được → báo, không gửi.</td></tr><tr><td>2</td><td>Ứng dụng</td><td>Mã hóa tiêu đề + mô tả bằng ECIES (P-256, HKDF-SHA256, AES-256-GCM) với khóa công khai Ban Thanh tra.</td><td>Chỉ Ban Thanh tra giải mã được; máy chủ chỉ thấy bản mã.</td><td>—</td></tr><tr><td>3</td><td>Ứng dụng</td><td>Sinh <code>case_token</code> ngẫu nhiên + cặp khóa ECDSA của hồ sơ; băm thông điệp (loại, bản mã, mã hồ sơ, khóa công khai, SHA-256 từng tệp) và làm mù.</td><td>Máy chủ ký không nhìn thấy nội dung thật.</td><td>—</td></tr><tr><td>4</td><td>Máy chủ định danh</td><td>Kiểm JWT, trừ 1 lượt tố giác trong ngày (nguyên tử), ký lên bản đã làm mù.</td><td>Biết “NV001 xin 1 chữ ký hôm nay” nhưng không biết chữ ký đó dùng cho hồ sơ nào.</td><td>Hết lượt → 429; không trừ lượt nếu ký lỗi.</td></tr><tr><td>5</td><td>Ứng dụng</td><td>Gỡ mù thành chữ ký hợp lệ; chờ ngẫu nhiên 20–60 giây (đếm ngược trên màn hình) rồi mới gửi.</td><td>Thời điểm xin chữ ký và thời điểm nộp hồ sơ không khớp nhau → không đối chiếu được.</td><td>Đang gửi: chặn Back, ẩn thanh điều hướng.</td></tr><tr><td>6</td><td>Máy chủ ẩn danh</td><td>Nhận hồ sơ KHÔNG kèm JWT; kiểm mã hồ sơ đủ mạnh, trường không chứa “|”; dựng lại thông điệp và kiểm chữ ký mù.</td><td>Kiểm chữ ký TRƯỚC khi ghi bất kỳ tệp nào ra đĩa; không ghi log IP/User-Agent.</td><td>Sai chữ ký → 400, không lưu gì.</td></tr><tr><td>7</td><td>CSDL ẩn danh</td><td>Lưu hồ sơ, bản mã, bằng chứng (đã mã hóa), khóa công khai hồ sơ; thời gian làm tròn theo giờ.</td><td>CSDL tách biệt với CSDL định danh; không có cột nào trỏ về nhân viên.</td><td>—</td></tr><tr><td>8</td><td>Ứng dụng</td><td>Lưu mã hồ sơ, khóa riêng hồ sơ, bản mô tả gốc vào kho SQLCipher riêng của tài khoản.</td><td>Khóa kho bọc bằng Android Keystore; xóa nhanh được (sơ đồ 9).</td><td>—</td></tr></tbody></table></div>
+</section>
+<section id="theo-doi-ho-so">
+<h2><small>05</small>Theo dõi hồ sơ và trao đổi mã hóa đầu cuối</h2>
+<p>Người tố giác xem tiến độ và trao đổi với Ban Thanh tra chỉ bằng mã hồ sơ cất trong máy; mọi tin đều được mã hóa và ký.</p>
+<div class="figure"><svg viewBox="0 0 1640 432" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="theo-doi-ho-so-title theo-doi-ho-so-desc" style="min-width:1640px">
+<title id="theo-doi-ho-so-title">Theo dõi hồ sơ và trao đổi mã hóa đầu cuối</title>
+<desc id="theo-doi-ho-so-desc">Sơ đồ làn: theo dõi hồ sơ và trao đổi mã hóa đầu cuối, gồm Hỏi trạng thái bằng mã hồ sơ; Trả trạng thái và tin (ẩn trường nội bộ); So với kho, báo thông báo trung tính; Kiểm chữ ký phản hồi rồi giải mã; Trả lời: mã hóa và ký bằng khóa hồ sơ; Kiểm chủ hồ sơ, chống gửi lại; Đọc trên cổng web nội bộ.</desc>
+<defs><marker id="theo-doi-ho-so-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker><marker id="theo-doi-ho-so-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2547d0"/></marker></defs>
+<rect width="1640" height="432" fill="#f7f7f5"/>
+<line x1="16" y1="16" x2="1632" y2="16" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="68" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Ứng dụng</text>
+<text x="28" y="84" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">người tố giác</text>
+<rect x="16" y="128" width="1616" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="128" x2="1632" y2="128" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="188" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Máy chủ ẩn danh</text>
+<line x1="16" y1="240" x2="1632" y2="240" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="300" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Ban Thanh tra</text>
+<line x1="16" y1="352" x2="1632" y2="352" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<line x1="152" y1="16" x2="152" y2="352" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<path d="M 344,72 H 354 Q 362,72 362,80 V 176 Q 362,184 370,184 H 378" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#theo-doi-ho-so-arrow)"/>
+<path d="M 556,184 H 566 Q 574,184 574,176 V 80 Q 574,72 582,72 H 590" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#theo-doi-ho-so-arrow)"/>
+<line x1="768" y1="72" x2="802" y2="72" stroke="#2547d0" stroke-width="1.2" marker-end="url(#theo-doi-ho-so-arrow-accent)"/>
+<line x1="980" y1="72" x2="1014" y2="72" stroke="#475569" stroke-width="1.2" marker-end="url(#theo-doi-ho-so-arrow)"/>
+<path d="M 1192,72 H 1202 Q 1210,72 1210,80 V 176 Q 1210,184 1218,184 H 1226" fill="none" stroke="#2547d0" stroke-width="1.2" marker-end="url(#theo-doi-ho-so-arrow-accent)"/>
+<path d="M 1404,184 H 1414 Q 1422,184 1422,192 V 288 Q 1422,296 1430,296 H 1438" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#theo-doi-ho-so-arrow)"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="176" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="184" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">1</text>
+<text x="176" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hỏi trạng thái</text>
+<text x="176" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">bằng mã hồ sơ</text>
+<text x="176" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">không JWT</text>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="388" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="396" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">2</text>
+<text x="388" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Trả trạng thái và</text>
+<text x="388" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">tin (ẩn trường nội bộ)</text>
+<text x="388" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">GET /cases/{token}</text>
+<rect x="592" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="592" y="32" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="600" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="608" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">3</text>
+<text x="600" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">So với kho, báo</text>
+<text x="600" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">thông báo trung tính</text>
+<text x="600" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">VISIBILITY_SECRET</text>
+<rect x="804" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="804" y="32" width="176" height="80" rx="6" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<rect x="812" y="40" width="16" height="14" rx="2" fill="#2547d0"/>
+<text x="820" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">4</text>
+<text x="812" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Kiểm chữ ký phản</text>
+<text x="812" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">hồi rồi giải mã</text>
+<text x="812" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">ECDSA · ECIES</text>
+<rect x="1016" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1016" y="32" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="1024" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1032" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">5</text>
+<text x="1024" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Trả lời: mã hóa</text>
+<text x="1024" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">và ký bằng khóa hồ sơ</text>
+<text x="1024" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">ECIES + ECDSA</text>
+<rect x="1228" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1228" y="144" width="176" height="80" rx="6" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<rect x="1236" y="152" width="16" height="14" rx="2" fill="#2547d0"/>
+<text x="1244" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">6</text>
+<text x="1236" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Kiểm chủ hồ sơ,</text>
+<text x="1236" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">chống gửi lại</text>
+<text x="1236" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">409 nếu trùng bản mã</text>
+<rect x="1440" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1440" y="256" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="1448" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1456" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">7</text>
+<text x="1448" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Đọc trên cổng web</text>
+<text x="1448" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">nội bộ</text>
+<text x="1448" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">giải mã bằng khóa TT</text>
+<rect x="16" y="388" width="20" height="12" rx="2" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<text x="44" y="398" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Người dùng thao tác</text>
+<rect x="208" y="388" width="20" height="12" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<text x="236" y="398" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hệ thống xử lý</text>
+<rect x="364" y="388" width="20" height="12" rx="2" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<text x="392" y="398" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu trữ</text>
+<rect x="470" y="388" width="20" height="12" rx="2" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<text x="498" y="398" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Bước bảo mật then chốt</text>
+</svg></div>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Ai</th><th>Việc xảy ra</th><th>An toàn bảo mật</th><th>Khi lỗi</th></tr></thead><tbody><tr><td>1</td><td>Ứng dụng</td><td>Khi mở app / tab Hồ sơ / bấm làm mới: hỏi trạng thái từng hồ sơ trong kho.</td><td>Không gửi JWT, không gửi mã máy → máy chủ không biết ai đang hỏi.</td><td>Mất mạng → giữ trạng thái cũ.</td></tr><tr><td>2</td><td>Máy chủ ẩn danh</td><td>Trả trạng thái, tin nhắn, bằng chứng của hồ sơ.</td><td>Ẩn bản sao nội bộ của Thanh tra; không ghi log mã hồ sơ.</td><td>Sai mã → 404 chung chung.</td></tr><tr><td>3</td><td>Ứng dụng</td><td>So số tin, trạng thái với kho; có phản hồi mới → bật chấm đỏ tab Hồ sơ và một thông báo trung tính.</td><td>Thông báo không có mã hồ sơ, không nhắc “tố giác”, không hiện trên màn hình khóa.</td><td>—</td></tr><tr><td>4</td><td>Ứng dụng</td><td>Kiểm chữ ký số của Ban Thanh tra trên phản hồi rồi mới giải mã và hiện.</td><td>Kẻ ghi được vào CSDL cũng không giả danh Thanh tra được.</td><td>Chữ ký sai → không hiện tin.</td></tr><tr><td>5</td><td>Ứng dụng</td><td>Mã hóa tin trả lời (ECIES tới khóa Thanh tra) và ký bằng khóa riêng ECDSA của hồ sơ; lưu bản gốc vào kho để đọc lại.</td><td>Chỉ người giữ khóa riêng hồ sơ (người tố giác) mới gửi được tin vào hồ sơ.</td><td>—</td></tr><tr><td>6</td><td>Máy chủ ẩn danh</td><td>Kiểm chữ ký với khóa công khai đã lưu lúc nộp; từ chối nếu bản mã đã có (gói tin cũ gửi lại).</td><td>So bản mã chứ không so chữ ký (chữ ký ECDSA có thể biến đổi mà vẫn hợp lệ).</td><td>Sai chữ ký → 400; trùng → 409.</td></tr><tr><td>7</td><td>Ban Thanh tra</td><td>Thấy tin mới trong chi tiết hồ sơ trên cổng web.</td><td>Giải mã phía máy chủ nội bộ bằng khóa riêng của Ban Thanh tra.</td><td>—</td></tr></tbody></table></div>
+</section>
+<section id="thanh-tra-xu-ly">
+<h2><small>06</small>Ban Thanh tra xử lý hồ sơ trên cổng web</h2>
+<p>Cổng web quản trị chỉ mở trong mạng nội bộ. Ban Thanh tra giải mã, xem bằng chứng, đổi trạng thái và gửi phản hồi đã ký.</p>
+<div class="figure"><svg viewBox="0 0 1640 544" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="thanh-tra-xu-ly-title thanh-tra-xu-ly-desc" style="min-width:1640px">
+<title id="thanh-tra-xu-ly-title">Ban Thanh tra xử lý hồ sơ trên cổng web</title>
+<desc id="thanh-tra-xu-ly-desc">Sơ đồ làn: ban thanh tra xử lý hồ sơ trên cổng web, gồm Mở /admin, đăng nhập; Chặn /admin từ Internet; Phiên cookie và quyền xem hồ sơ; Giải mã hồ sơ bằng khóa Thanh tra; Xem bằng chứng, đổi trạng thái; Mã hóa và ký phản hồi; Lưu phản hồi và nhật ký kiểm toán.</desc>
+<defs><marker id="thanh-tra-xu-ly-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker><marker id="thanh-tra-xu-ly-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2547d0"/></marker></defs>
+<rect width="1640" height="544" fill="#f7f7f5"/>
+<line x1="16" y1="16" x2="1632" y2="16" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="68" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Ban Thanh tra</text>
+<text x="28" y="84" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">(trình duyệt)</text>
+<rect x="16" y="128" width="1616" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="128" x2="1632" y2="128" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="180" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Caddy</text>
+<text x="28" y="196" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">(cổng vào)</text>
+<line x1="16" y1="240" x2="1632" y2="240" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="300" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Máy chủ</text>
+<rect x="16" y="352" width="1616" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="352" x2="1632" y2="352" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="412" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">CSDL</text>
+<line x1="16" y1="464" x2="1632" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<line x1="152" y1="16" x2="152" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<path d="M 344,72 H 354 Q 362,72 362,80 V 176 Q 362,184 370,184 H 378" fill="none" stroke="#2547d0" stroke-width="1.2" marker-end="url(#thanh-tra-xu-ly-arrow-accent)"/>
+<path d="M 556,184 H 566 Q 574,184 574,192 V 288 Q 574,296 582,296 H 590" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#thanh-tra-xu-ly-arrow)"/>
+<line x1="768" y1="296" x2="802" y2="296" stroke="#2547d0" stroke-width="1.2" marker-end="url(#thanh-tra-xu-ly-arrow-accent)"/>
+<path d="M 980,296 H 990 Q 998,296 998,288 V 80 Q 998,72 1006,72 H 1014" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#thanh-tra-xu-ly-arrow)"/>
+<path d="M 1192,72 H 1202 Q 1210,72 1210,80 V 288 Q 1210,296 1218,296 H 1226" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#thanh-tra-xu-ly-arrow)"/>
+<path d="M 1404,296 H 1414 Q 1422,296 1422,304 V 400 Q 1422,408 1430,408 H 1438" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#thanh-tra-xu-ly-arrow)"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="176" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="184" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">1</text>
+<text x="176" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Mở /admin,</text>
+<text x="176" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">đăng nhập</text>
+<text x="176" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">mạng nội bộ</text>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<rect x="388" y="152" width="16" height="14" rx="2" fill="#2547d0"/>
+<text x="396" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">2</text>
+<text x="388" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Chặn /admin từ</text>
+<text x="388" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Internet</text>
+<text x="388" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">remote_ip nội bộ</text>
+<rect x="592" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="592" y="256" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="600" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="608" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">3</text>
+<text x="600" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Phiên cookie và</text>
+<text x="600" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">quyền xem hồ sơ</text>
+<text x="600" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">HttpOnly · CASE_VIEW</text>
+<rect x="804" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="804" y="256" width="176" height="80" rx="6" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<rect x="812" y="264" width="16" height="14" rx="2" fill="#2547d0"/>
+<text x="820" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">4</text>
+<text x="812" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Giải mã hồ sơ</text>
+<text x="812" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">bằng khóa Thanh tra</text>
+<text x="812" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">ECIES · khóa EC</text>
+<rect x="1016" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1016" y="32" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="1024" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1032" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">5</text>
+<text x="1024" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Xem bằng chứng,</text>
+<text x="1024" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">đổi trạng thái</text>
+<text x="1024" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">lightbox · status</text>
+<rect x="1228" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1228" y="256" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="1236" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1244" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">6</text>
+<text x="1236" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Mã hóa và ký</text>
+<text x="1236" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">phản hồi</text>
+<text x="1236" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">ECIES + ECDSA</text>
+<rect x="1440" y="368" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1440" y="368" width="176" height="80" rx="6" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<rect x="1448" y="376" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1456" y="386" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">7</text>
+<text x="1448" y="406" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu phản hồi và</text>
+<text x="1448" y="420" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">nhật ký kiểm toán</text>
+<text x="1448" y="439" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">audit_logs</text>
+<rect x="16" y="500" width="20" height="12" rx="2" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<text x="44" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Người dùng thao tác</text>
+<rect x="208" y="500" width="20" height="12" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<text x="236" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hệ thống xử lý</text>
+<rect x="364" y="500" width="20" height="12" rx="2" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<text x="392" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu trữ</text>
+<rect x="470" y="500" width="20" height="12" rx="2" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<text x="498" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Bước bảo mật then chốt</text>
+</svg></div>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Ai</th><th>Việc xảy ra</th><th>An toàn bảo mật</th><th>Khi lỗi</th></tr></thead><tbody><tr><td>1</td><td>Ban Thanh tra</td><td>Mở cổng web quản trị, đăng nhập bằng mã nhân viên.</td><td>Đăng nhập web cũng dùng so mật khẩu thời gian hằng và chặn đoán mật khẩu.</td><td>—</td></tr><tr><td>2</td><td>Caddy</td><td>Reverse proxy chỉ cho đường dẫn /admin và API cán bộ đi qua nếu đến từ mạng nội bộ.</td><td>Kẻ tấn công từ Internet không chạm được trang quản trị.</td><td>Ngoài mạng nội bộ → 403/404.</td></tr><tr><td>3</td><td>Máy chủ</td><td>Phiên cookie HttpOnly, SameSite; kiểm vai trò có quyền xem hồ sơ (Ban Thanh tra).</td><td>Ban Giám đốc / Quản trị không đọc được nội dung hồ sơ.</td><td>Hết phiên → về trang đăng nhập.</td></tr><tr><td>4</td><td>Máy chủ</td><td>Bấm xem: giải mã tiêu đề, mô tả, tin nhắn bằng khóa riêng EC của Ban Thanh tra.</td><td>Khóa riêng chỉ nằm ở máy chủ nội bộ; trang không lưu bản rõ vào bộ nhớ đệm.</td><td>—</td></tr><tr><td>5</td><td>Ban Thanh tra</td><td>Xem ảnh bằng chứng trong khung lớn, tải về; chuyển trạng thái (đang xử lý, đã xác minh, đóng).</td><td>Mọi thao tác ghi nhật ký kiểm toán.</td><td>—</td></tr><tr><td>6</td><td>Máy chủ</td><td>Phản hồi được mã hóa tới khóa hồ sơ và ký bằng khóa Ban Thanh tra.</td><td>App người tố giác kiểm chữ ký trước khi hiện (sơ đồ 5).</td><td>—</td></tr><tr><td>7</td><td>CSDL</td><td>Lưu phản hồi; ghi ai, làm gì, lúc nào vào nhật ký kiểm toán.</td><td>Có dấu vết để hậu kiểm việc xử lý hồ sơ.</td><td>—</td></tr></tbody></table></div>
+</section>
+<section id="mo-danh-tinh">
+<h2><small>07</small>Mở danh tính nội dung ẩn danh bị báo cáo</h2>
+<p>Bài viết hoặc tin nhắn ẩn danh chỉ được mở tên khi bị báo cáo VÀ cả Ban Giám đốc lẫn Ban Thanh tra cùng đồng ý — không một ai mở được một mình.</p>
+<div class="figure"><svg viewBox="0 0 1640 544" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="mo-danh-tinh-title mo-danh-tinh-desc" style="min-width:1640px">
+<title id="mo-danh-tinh-title">Mở danh tính nội dung ẩn danh bị báo cáo</title>
+<desc id="mo-danh-tinh-desc">Sơ đồ làn: mở danh tính nội dung ẩn danh bị báo cáo, gồm Báo cáo nội dung ẩn danh vi phạm; Ghi báo cáo, đưa vào kiểm duyệt; Xem xét, đồng ý kèm lý do; Ghi phê duyệt 1/2 và nhật ký; Xem xét, đồng ý kèm lý do; Đủ 2 vai trò: ghép khóa, giải mã tên; Thấy người gửi của đúng nội dung đó.</desc>
+<defs><marker id="mo-danh-tinh-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker><marker id="mo-danh-tinh-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2547d0"/></marker></defs>
+<rect width="1640" height="544" fill="#f7f7f5"/>
+<line x1="16" y1="16" x2="1632" y2="16" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="76" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Nhân viên</text>
+<rect x="16" y="128" width="1616" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="128" x2="1632" y2="128" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="188" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Máy chủ</text>
+<line x1="16" y1="240" x2="1632" y2="240" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="300" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Ban Giám đốc</text>
+<rect x="16" y="352" width="1616" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="352" x2="1632" y2="352" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="412" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Ban Thanh tra</text>
+<line x1="16" y1="464" x2="1632" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<line x1="152" y1="16" x2="152" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<path d="M 344,72 H 354 Q 362,72 362,80 V 176 Q 362,184 370,184 H 378" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#mo-danh-tinh-arrow)"/>
+<path d="M 556,184 H 566 Q 574,184 574,192 V 288 Q 574,296 582,296 H 590" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#mo-danh-tinh-arrow)"/>
+<path d="M 768,296 H 778 Q 786,296 786,288 V 192 Q 786,184 794,184 H 802" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#mo-danh-tinh-arrow)"/>
+<path d="M 980,184 H 990 Q 998,184 998,192 V 400 Q 998,408 1006,408 H 1014" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#mo-danh-tinh-arrow)"/>
+<path d="M 1192,408 H 1202 Q 1210,408 1210,400 V 192 Q 1210,184 1218,184 H 1226" fill="none" stroke="#2547d0" stroke-width="1.2" marker-end="url(#mo-danh-tinh-arrow-accent)"/>
+<path d="M 1404,184 H 1414 Q 1422,184 1422,192 V 288 Q 1422,296 1430,296 H 1438" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#mo-danh-tinh-arrow)"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="176" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="184" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">1</text>
+<text x="176" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Báo cáo nội dung</text>
+<text x="176" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">ẩn danh vi phạm</text>
+<text x="176" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">lý do ≥ 5 ký tự</text>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="388" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="396" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">2</text>
+<text x="388" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Ghi báo cáo,</text>
+<text x="388" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">đưa vào kiểm duyệt</text>
+<text x="388" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">message_reports</text>
+<rect x="592" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="592" y="256" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="600" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="608" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">3</text>
+<text x="600" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Xem xét, đồng ý</text>
+<text x="600" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">kèm lý do</text>
+<text x="600" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">IDENTITY_APPROVE</text>
+<rect x="804" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="804" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="812" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="820" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">4</text>
+<text x="812" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Ghi phê duyệt 1/2</text>
+<text x="812" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">và nhật ký</text>
+<text x="812" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">unmask_approvals</text>
+<rect x="1016" y="368" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1016" y="368" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="1024" y="376" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1032" y="386" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">5</text>
+<text x="1024" y="406" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Xem xét, đồng ý</text>
+<text x="1024" y="420" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">kèm lý do</text>
+<text x="1024" y="439" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">IDENTITY_APPROVE</text>
+<rect x="1228" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1228" y="144" width="176" height="80" rx="6" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<rect x="1236" y="152" width="16" height="14" rx="2" fill="#2547d0"/>
+<text x="1244" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">6</text>
+<text x="1236" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Đủ 2 vai trò: ghép</text>
+<text x="1236" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">khóa, giải mã tên</text>
+<text x="1236" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">2 phần khóa</text>
+<rect x="1440" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1440" y="256" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="1448" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1456" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">7</text>
+<text x="1448" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Thấy người gửi</text>
+<text x="1448" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">của đúng nội dung đó</text>
+<text x="1448" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">chỉ nội dung bị báo cáo</text>
+<rect x="16" y="500" width="20" height="12" rx="2" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<text x="44" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Người dùng thao tác</text>
+<rect x="208" y="500" width="20" height="12" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<text x="236" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hệ thống xử lý</text>
+<rect x="364" y="500" width="20" height="12" rx="2" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<text x="392" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu trữ</text>
+<rect x="470" y="500" width="20" height="12" rx="2" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<text x="498" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Bước bảo mật then chốt</text>
+</svg></div>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Ai</th><th>Việc xảy ra</th><th>An toàn bảo mật</th><th>Khi lỗi</th></tr></thead><tbody><tr><td>1</td><td>Nhân viên</td><td>Nhấn giữ tin (hoặc ⋮ trên bài) → Báo cáo, chọn lý do gợi ý hoặc tự ghi.</td><td>Người bị báo cáo không biết ai báo cáo.</td><td>Báo cáo trùng → báo đã báo cáo rồi.</td></tr><tr><td>2</td><td>Máy chủ</td><td>Lưu báo cáo; nội dung xuất hiện trong mục Kiểm duyệt của Ban Giám đốc và Ban Thanh tra.</td><td>Chỉ nội dung ẩn danh đã bị báo cáo mới được xin mở danh tính.</td><td>—</td></tr><tr><td>3</td><td>Ban Giám đốc</td><td>Mở Kiểm duyệt, đọc nội dung, bấm đồng ý mở danh tính kèm lý do.</td><td>Lý do bắt buộc để hậu kiểm.</td><td>—</td></tr><tr><td>4</td><td>Máy chủ</td><td>Ghi phê duyệt theo vai trò (mỗi vai trò một lần) + nhật ký kiểm toán.</td><td>Một vai trò không phê duyệt 2 lần được (ràng buộc duy nhất).</td><td>Trùng → 409.</td></tr><tr><td>5</td><td>Ban Thanh tra</td><td>Làm tương tự, độc lập với Ban Giám đốc.</td><td>Hai bên kiểm soát lẫn nhau.</td><td>—</td></tr><tr><td>6</td><td>Máy chủ</td><td>Khi có đủ phê duyệt của cả hai vai trò: ghép 2 phần khóa (một phần do mỗi bên giữ) để giải mã danh tính người gửi.</td><td>Danh tính mã hóa sẵn lúc gửi; thiếu một bên thì không có đủ khóa.</td><td>Chưa đủ → chỉ hiện “đã có 1/2 phê duyệt”.</td></tr><tr><td>7</td><td>Ban Giám đốc / Thanh tra</td><td>Thấy tên, mã nhân viên người gửi của đúng nội dung bị báo cáo.</td><td>Các nội dung ẩn danh khác của cùng người vẫn ẩn.</td><td>—</td></tr></tbody></table></div>
+</section>
+<section id="quan-tri">
+<h2><small>08</small>Quản trị tài khoản và mật khẩu tạm</h2>
+<p>Quản trị viên tạo tài khoản và đặt lại mật khẩu trên cổng web nội bộ; mật khẩu tạm ngẫu nhiên, có hạn, buộc đổi ở lần đăng nhập đầu.</p>
+<div class="figure"><svg viewBox="0 0 1640 544" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="quan-tri-title quan-tri-desc" style="min-width:1640px">
+<title id="quan-tri-title">Quản trị tài khoản và mật khẩu tạm</title>
+<desc id="quan-tri-desc">Sơ đồ làn: quản trị tài khoản và mật khẩu tạm, gồm Tạo tài khoản / đặt lại mật khẩu; Kiểm quyền và vai trò được gán; Sinh mật khẩu tạm ngẫu nhiên, hạn 72 giờ; Lưu băm, thu hồi phiên cũ, nhật ký; Trao mật khẩu tạm trực tiếp; Đăng nhập, bị buộc đổi mật khẩu; Kiểm mật khẩu mới, thu hồi phiên khác.</desc>
+<defs><marker id="quan-tri-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker><marker id="quan-tri-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2547d0"/></marker></defs>
+<rect width="1640" height="544" fill="#f7f7f5"/>
+<line x1="16" y1="16" x2="1632" y2="16" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="76" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Quản trị viên</text>
+<rect x="16" y="128" width="1616" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="128" x2="1632" y2="128" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="188" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Máy chủ</text>
+<line x1="16" y1="240" x2="1632" y2="240" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="300" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">CSDL định danh</text>
+<rect x="16" y="352" width="1616" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="352" x2="1632" y2="352" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="412" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Nhân viên</text>
+<line x1="16" y1="464" x2="1632" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<line x1="152" y1="16" x2="152" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<path d="M 344,72 H 354 Q 362,72 362,80 V 176 Q 362,184 370,184 H 378" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#quan-tri-arrow)"/>
+<line x1="556" y1="184" x2="590" y2="184" stroke="#2547d0" stroke-width="1.2" marker-end="url(#quan-tri-arrow-accent)"/>
+<path d="M 768,184 H 778 Q 786,184 786,192 V 288 Q 786,296 794,296 H 802" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#quan-tri-arrow)"/>
+<path d="M 980,296 H 990 Q 998,296 998,288 V 80 Q 998,72 1006,72 H 1014" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#quan-tri-arrow)"/>
+<path d="M 1192,72 H 1202 Q 1210,72 1210,80 V 400 Q 1210,408 1218,408 H 1226" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#quan-tri-arrow)"/>
+<path d="M 1404,408 H 1414 Q 1422,408 1422,400 V 192 Q 1422,184 1430,184 H 1438" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#quan-tri-arrow)"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="176" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="184" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">1</text>
+<text x="176" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Tạo tài khoản / đặt</text>
+<text x="176" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">lại mật khẩu</text>
+<text x="176" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">/admin/users</text>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="388" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="396" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">2</text>
+<text x="388" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Kiểm quyền và</text>
+<text x="388" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">vai trò được gán</text>
+<text x="388" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">USER_MANAGE</text>
+<rect x="592" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="592" y="144" width="176" height="80" rx="6" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<rect x="600" y="152" width="16" height="14" rx="2" fill="#2547d0"/>
+<text x="608" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">3</text>
+<text x="600" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Sinh mật khẩu tạm</text>
+<text x="600" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">ngẫu nhiên, hạn 72 giờ</text>
+<text x="600" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">secrets · bcrypt</text>
+<rect x="804" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="804" y="256" width="176" height="80" rx="6" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<rect x="812" y="264" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="820" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">4</text>
+<text x="812" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu băm, thu hồi</text>
+<text x="812" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">phiên cũ, nhật ký</text>
+<text x="812" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">token_version + 1</text>
+<rect x="1016" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1016" y="32" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="1024" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1032" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">5</text>
+<text x="1024" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Trao mật khẩu tạm</text>
+<text x="1024" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">trực tiếp</text>
+<text x="1024" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">hiện một lần</text>
+<rect x="1228" y="368" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1228" y="368" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="1236" y="376" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1244" y="386" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">6</text>
+<text x="1236" y="406" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Đăng nhập, bị buộc</text>
+<text x="1236" y="420" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">đổi mật khẩu</text>
+<text x="1236" y="439" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">must_change_password</text>
+<rect x="1440" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1440" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="1448" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1456" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">7</text>
+<text x="1448" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Kiểm mật khẩu mới,</text>
+<text x="1448" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">thu hồi phiên khác</text>
+<text x="1448" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">≥ 8 · chữ + số</text>
+<rect x="16" y="500" width="20" height="12" rx="2" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<text x="44" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Người dùng thao tác</text>
+<rect x="208" y="500" width="20" height="12" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<text x="236" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hệ thống xử lý</text>
+<rect x="364" y="500" width="20" height="12" rx="2" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<text x="392" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu trữ</text>
+<rect x="470" y="500" width="20" height="12" rx="2" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<text x="498" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Bước bảo mật then chốt</text>
+</svg></div>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Ai</th><th>Việc xảy ra</th><th>An toàn bảo mật</th><th>Khi lỗi</th></tr></thead><tbody><tr><td>1</td><td>Quản trị viên</td><td>Trang Người dùng: tạo tài khoản (mã, tên, phòng ban, vai trò) hoặc “Đặt lại mật khẩu”; khóa / mở khóa có hộp xác nhận.</td><td>Chỉ truy cập được từ mạng nội bộ (Caddy).</td><td>—</td></tr><tr><td>2</td><td>Máy chủ</td><td>Kiểm quyền quản lý người dùng; chỉ gán được các vai trò cho phép qua web.</td><td>Không tự nâng mình thành vai trò khác ngoài danh sách.</td><td>403.</td></tr><tr><td>3</td><td>Máy chủ</td><td>Sinh mật khẩu tạm ngẫu nhiên, hạn 72 giờ, đánh dấu phải đổi.</td><td>Không dùng mật khẩu mặc định chung; hết hạn thì vô dụng.</td><td>—</td></tr><tr><td>4</td><td>CSDL</td><td>Lưu băm bcrypt; tăng token_version để mọi phiên cũ bị đăng xuất; ghi nhật ký “Đặt lại mật khẩu”.</td><td>Người đang giữ phiên cũ (nếu bị lộ) mất quyền ngay.</td><td>—</td></tr><tr><td>5</td><td>Quản trị viên</td><td>Mật khẩu tạm hiện một lần trên màn hình để trao trực tiếp cho nhân viên.</td><td>Không gửi qua kênh khác, không lưu lại.</td><td>—</td></tr><tr><td>6</td><td>Nhân viên</td><td>Đăng nhập bằng mật khẩu tạm → app chuyển thẳng tới màn đổi mật khẩu.</td><td>Quản trị viên biết mật khẩu tạm nhưng không biết mật khẩu thật sau đó.</td><td>Quá 72 giờ → phải xin cấp lại.</td></tr><tr><td>7</td><td>Máy chủ</td><td>Kiểm mật khẩu mới ≥ 8 ký tự, có chữ và số, không chứa mã nhân viên, khác mật khẩu cũ; tăng token_version.</td><td>Mọi thiết bị khác đăng nhập tài khoản này bị đăng xuất.</td><td>Không đạt → báo lý do cụ thể.</td></tr></tbody></table></div>
+</section>
+<section id="xoa-nhanh">
+<h2><small>09</small>Xóa nhanh dữ liệu tố giác trên máy</h2>
+<p>Khi bị ép mở máy, người tố giác xóa mọi dấu vết tố giác của tài khoản mình bằng mã khẩn cấp; dữ liệu bị hủy bằng cách xóa khóa (crypto-shredding).</p>
+<div class="figure"><svg viewBox="0 0 1428 544" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="xoa-nhanh-title xoa-nhanh-desc" style="min-width:1428px">
+<title id="xoa-nhanh-title">Xóa nhanh dữ liệu tố giác trên máy</title>
+<desc id="xoa-nhanh-desc">Sơ đồ làn: xóa nhanh dữ liệu tố giác trên máy, gồm Hồ sơ → ⋮ → Xóa nhanh, nhập mã; Kiểm mã khẩn cấp; Xóa khóa mở kho của tài khoản; Xóa tệp kho; bản sao vô dụng; Gỡ thông báo, xóa phiên; Về màn đăng nhập, không để lại dấu.</desc>
+<defs><marker id="xoa-nhanh-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker><marker id="xoa-nhanh-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2547d0"/></marker></defs>
+<rect width="1428" height="544" fill="#f7f7f5"/>
+<line x1="16" y1="16" x2="1420" y2="16" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="76" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Nhân viên</text>
+<rect x="16" y="128" width="1404" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="128" x2="1420" y2="128" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="188" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Ứng dụng</text>
+<line x1="16" y1="240" x2="1420" y2="240" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="292" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Kho khóa</text>
+<text x="28" y="308" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">(Keystore)</text>
+<rect x="16" y="352" width="1404" height="112" fill="rgba(15,23,42,0.025)"/>
+<line x1="16" y1="352" x2="1420" y2="352" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<text x="28" y="412" fill="#475569" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Kho SQLCipher</text>
+<line x1="16" y1="464" x2="1420" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<line x1="152" y1="16" x2="152" y2="464" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+<path d="M 344,72 H 354 Q 362,72 362,80 V 176 Q 362,184 370,184 H 378" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#xoa-nhanh-arrow)"/>
+<path d="M 556,184 H 566 Q 574,184 574,192 V 288 Q 574,296 582,296 H 590" fill="none" stroke="#2547d0" stroke-width="1.2" marker-end="url(#xoa-nhanh-arrow-accent)"/>
+<path d="M 768,296 H 778 Q 786,296 786,304 V 400 Q 786,408 794,408 H 802" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#xoa-nhanh-arrow)"/>
+<path d="M 980,408 H 990 Q 998,408 998,400 V 192 Q 998,184 1006,184 H 1014" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#xoa-nhanh-arrow)"/>
+<line x1="1192" y1="184" x2="1226" y2="184" stroke="#475569" stroke-width="1.2" marker-end="url(#xoa-nhanh-arrow)"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="168" y="32" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="176" y="40" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="184" y="50" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">1</text>
+<text x="176" y="70" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hồ sơ → ⋮ → Xóa</text>
+<text x="176" y="84" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">nhanh, nhập mã</text>
+<text x="176" y="103" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">6–8 chữ số</text>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="380" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="388" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="396" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">2</text>
+<text x="388" y="188" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Kiểm mã khẩn cấp</text>
+<text x="388" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">PBKDF2-SHA256</text>
+<rect x="592" y="256" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="592" y="256" width="176" height="80" rx="6" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<rect x="600" y="264" width="16" height="14" rx="2" fill="#2547d0"/>
+<text x="608" y="274" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">3</text>
+<text x="600" y="294" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Xóa khóa mở kho</text>
+<text x="600" y="308" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">của tài khoản</text>
+<text x="600" y="327" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">crypto-shredding</text>
+<rect x="804" y="368" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="804" y="368" width="176" height="80" rx="6" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<rect x="812" y="376" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="820" y="386" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">4</text>
+<text x="812" y="406" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Xóa tệp kho;</text>
+<text x="812" y="420" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">bản sao vô dụng</text>
+<text x="812" y="439" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">AES-256 · không khóa</text>
+<rect x="1016" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1016" y="144" width="176" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<rect x="1024" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1032" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">5</text>
+<text x="1024" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Gỡ thông báo,</text>
+<text x="1024" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">xóa phiên</text>
+<text x="1024" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">cancelAll · VaultOwner</text>
+<rect x="1228" y="144" width="176" height="80" rx="6" fill="#f7f7f5"/>
+<rect x="1228" y="144" width="176" height="80" rx="6" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<rect x="1236" y="152" width="16" height="14" rx="2" fill="#0f172a"/>
+<text x="1244" y="162" fill="#ffffff" font-size="9" font-weight="600" font-family="'IBM Plex Mono', ui-monospace, monospace" text-anchor="middle">6</text>
+<text x="1236" y="182" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">Về màn đăng nhập,</text>
+<text x="1236" y="196" fill="#0f172a" font-size="12" font-weight="600" font-family="'Be Vietnam Pro', system-ui, sans-serif">không để lại dấu</text>
+<text x="1236" y="215" fill="#526077" font-size="9" font-family="'IBM Plex Mono', ui-monospace, monospace">không toast</text>
+<rect x="16" y="500" width="20" height="12" rx="2" fill="rgba(71,85,105,0.10)" stroke="#526077" stroke-width="1"/>
+<text x="44" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Người dùng thao tác</text>
+<rect x="208" y="500" width="20" height="12" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+<text x="236" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Hệ thống xử lý</text>
+<rect x="364" y="500" width="20" height="12" rx="2" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+<text x="392" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Lưu trữ</text>
+<rect x="470" y="500" width="20" height="12" rx="2" fill="rgba(37,71,208,0.08)" stroke="#2547d0" stroke-width="1"/>
+<text x="498" y="510" fill="#475569" font-size="12" font-family="'Be Vietnam Pro', system-ui, sans-serif">Bước bảo mật then chốt</text>
+</svg></div>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Ai</th><th>Việc xảy ra</th><th>An toàn bảo mật</th><th>Khi lỗi</th></tr></thead><tbody><tr><td>1</td><td>Nhân viên</td><td>Vào tab Hồ sơ → ⋮ → Xóa nhanh dữ liệu, nhập mã khẩn cấp (mặc định 999999, nên đổi ngay qua ⋮ → Đặt mã khẩn cấp).</td><td>Mỗi tài khoản một mã riêng.</td><td>Mã sai → báo sai, không xóa.</td></tr><tr><td>2</td><td>Ứng dụng</td><td>Băm mã nhập vào bằng PBKDF2-HMAC-SHA256 + salt, so với băm đã lưu.</td><td>Không lưu mã rõ; so sánh thời gian hằng.</td><td>—</td></tr><tr><td>3</td><td>Kho khóa</td><td>Xóa bản bọc của khóa mở kho (khóa này được bọc bởi khóa AES trong Android Keystore).</td><td>Không còn khóa → kho không thể giải mã, kể cả khi ai đó đã sao chép tệp trước đó.</td><td>—</td></tr><tr><td>4</td><td>Kho SQLCipher</td><td>Xóa tệp kho của tài khoản; kho của tài khoản khác trên cùng máy không bị ảnh hưởng.</td><td>Bản sao còn sót (sao lưu, khôi phục tệp) chỉ là dữ liệu ngẫu nhiên.</td><td>—</td></tr><tr><td>5</td><td>Ứng dụng</td><td>Gỡ mọi thông báo đang hiện, xóa phiên đăng nhập.</td><td>Không còn thông báo gợi ý đã có tố giác.</td><td>—</td></tr><tr><td>6</td><td>Ứng dụng</td><td>Quay về màn đăng nhập như vừa mở app; không hiện thông báo “đã xóa”.</td><td>Người ép buộc không thấy dấu hiệu vừa có dữ liệu bị xóa.</td><td>—</td></tr></tbody></table></div>
+</section>
+<footer>Sinh từ mã nguồn dự án (backend FastAPI, ứng dụng Android, cổng web). Khi luồng thay đổi, cập nhật kịch bản sinh và chạy lại.</footer>
+</div>
+</body>
+</html>

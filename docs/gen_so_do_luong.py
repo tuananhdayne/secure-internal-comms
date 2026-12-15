@@ -1,0 +1,390 @@
+#!/usr/bin/env python3
+"""Sinh docs/so-do-luong-chuc-nang.html: sơ đồ luồng (swimlane) từng chức năng + bảng giải thích bước.
+
+Bố cục: mỗi bước một cột (trái -> phải), nằm trong làn của tác nhân thực hiện; mũi tên chỉ nối bước
+liền kề nên luôn là đường thẳng hoặc khuỷu vuông bo r=8, không cắt qua hộp nào.
+"""
+import html
+import sys
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else "docs/so-do-luong-chuc-nang.html"
+
+# ---- Skin (theo giao diện dự án: xanh #2547D0, chữ slate) ----
+PAPER = "#f7f7f5"
+INK = "#0f172a"
+MUTED = "#475569"
+SOFT = "#526077"
+ACCENT = "#2547d0"
+ACCENT_TINT = "rgba(37,71,208,0.08)"
+RULE = "rgba(15,23,42,0.12)"
+SANS = "'Be Vietnam Pro', system-ui, sans-serif"
+MONO = "'IBM Plex Mono', ui-monospace, monospace"
+
+LANE_LABEL_W = 136
+LEFT = 16
+NODE_W = 176
+NODE_H = 80
+GAP = 36
+PITCH = NODE_W + GAP
+LANE_H = 112
+TOP = 16
+LEGEND_H = 56
+
+TREAT = {
+    "input": ("rgba(71,85,105,0.10)", SOFT, None),
+    "backend": ("#ffffff", INK, None),
+    "store": ("rgba(15,23,42,0.05)", MUTED, None),
+    "focal": (ACCENT_TINT, ACCENT, None),
+}
+LEGEND = [("input", "Người dùng thao tác"), ("backend", "Hệ thống xử lý"),
+          ("store", "Lưu trữ"), ("focal", "Bước bảo mật then chốt")]
+
+
+def esc(s):
+    return html.escape(s, quote=True)
+
+
+def svg_for(slug, title, desc, lanes, steps):
+    n = len(steps)
+    width = LEFT + LANE_LABEL_W + 16 + n * PITCH - GAP + 24
+    width = (width + 3) // 4 * 4
+    lanes_h = len(lanes) * LANE_H
+    height = TOP + lanes_h + 24 + LEGEND_H
+    x0 = LEFT + LANE_LABEL_W + 16
+    lane_idx = {name: i for i, name in enumerate(lanes)}
+
+    def node_box(i):
+        lane = lane_idx[steps[i][0]]
+        x = x0 + i * PITCH
+        y = TOP + lane * LANE_H + (LANE_H - NODE_H) // 2
+        return x, y
+
+    out = []
+    out.append(f'<svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" '
+               f'aria-labelledby="{slug}-title {slug}-desc" style="min-width:{width}px">')
+    out.append(f'<title id="{slug}-title">{esc(title)}</title>')
+    out.append(f'<desc id="{slug}-desc">{esc(desc)}</desc>')
+    out.append(f'<defs><marker id="{slug}-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">'
+               f'<polygon points="0 0, 8 3, 0 6" fill="{MUTED}"/></marker>'
+               f'<marker id="{slug}-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">'
+               f'<polygon points="0 0, 8 3, 0 6" fill="{ACCENT}"/></marker></defs>')
+    out.append(f'<rect width="{width}" height="{height}" fill="{PAPER}"/>')
+
+    # Làn
+    right = width - 8
+    for i, name in enumerate(lanes):
+        y = TOP + i * LANE_H
+        if i % 2 == 1:
+            out.append(f'<rect x="{LEFT}" y="{y}" width="{right - LEFT}" height="{LANE_H}" fill="rgba(15,23,42,0.025)"/>')
+        out.append(f'<line x1="{LEFT}" y1="{y}" x2="{right}" y2="{y}" stroke="{RULE}" stroke-width="1"/>')
+        # nhãn làn: chữ tiếng Việt -> sans 12px (không dùng mono viết hoa vì dấu tiếng Việt)
+        words = name.split("\n")
+        ty = y + LANE_H // 2 - (len(words) - 1) * 8 + 4
+        for k, w in enumerate(words):
+            out.append(f'<text x="{LEFT + 12}" y="{ty + k * 16}" fill="{MUTED}" font-size="12" font-weight="600" '
+                       f'font-family="{SANS}">{esc(w)}</text>')
+    yb = TOP + lanes_h
+    out.append(f'<line x1="{LEFT}" y1="{yb}" x2="{right}" y2="{yb}" stroke="{RULE}" stroke-width="1"/>')
+    out.append(f'<line x1="{LEFT + LANE_LABEL_W}" y1="{TOP}" x2="{LEFT + LANE_LABEL_W}" y2="{yb}" stroke="{RULE}" stroke-width="1"/>')
+
+    # Mũi tên (vẽ trước hộp)
+    for i in range(n - 1):
+        ax, ay = node_box(i)
+        bx, by = node_box(i + 1)
+        focal = steps[i + 1][3] == "focal"
+        color = ACCENT if focal else MUTED
+        marker = f"{slug}-arrow-accent" if focal else f"{slug}-arrow"
+        sx, sy = ax + NODE_W, ay + NODE_H // 2
+        ex, ey = bx, by + NODE_H // 2
+        if sy == ey:
+            out.append(f'<line x1="{sx}" y1="{sy}" x2="{ex - 2}" y2="{ey}" stroke="{color}" stroke-width="1.2" marker-end="url(#{marker})"/>')
+        else:
+            mx = sx + GAP // 2
+            r = 8
+            d = 1 if ey > sy else -1
+            path = (f"M {sx},{sy} H {mx - r} Q {mx},{sy} {mx},{sy + d * r} "
+                    f"V {ey - d * r} Q {mx},{ey} {mx + r},{ey} H {ex - 2}")
+            out.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="1.2" marker-end="url(#{marker})"/>')
+
+    # Hộp bước
+    for i, (lane, name, sub, kind) in enumerate(steps):
+        x, y = node_box(i)
+        fill, stroke, _ = TREAT[kind]
+        out.append(f'<rect x="{x}" y="{y}" width="{NODE_W}" height="{NODE_H}" rx="6" fill="{PAPER}"/>')
+        out.append(f'<rect x="{x}" y="{y}" width="{NODE_W}" height="{NODE_H}" rx="6" fill="{fill}" stroke="{stroke}" stroke-width="1"/>')
+        # số bước
+        out.append(f'<rect x="{x + 8}" y="{y + 8}" width="16" height="14" rx="2" fill="{ACCENT if kind == "focal" else INK}"/>')
+        out.append(f'<text x="{x + 16}" y="{y + 18}" fill="#ffffff" font-size="9" font-weight="600" font-family="{MONO}" text-anchor="middle">{i + 1}</text>')
+        lines = name.split("\n")
+        base = y + 44 if len(lines) == 1 else y + 38
+        for k, ln in enumerate(lines):
+            out.append(f'<text x="{x + 8}" y="{base + k * 14}" fill="{INK}" font-size="12" font-weight="600" font-family="{SANS}">{esc(ln)}</text>')
+        out.append(f'<text x="{x + 8}" y="{y + NODE_H - 9}" fill="{SOFT}" font-size="9" font-family="{MONO}">{esc(sub)}</text>')
+
+    # Chú giải (dải ngang dưới cùng)
+    ly = yb + 24 + 12
+    lx = LEFT
+    for kind, label in LEGEND:
+        fill, stroke, _ = TREAT[kind]
+        out.append(f'<rect x="{lx}" y="{ly}" width="20" height="12" rx="2" fill="{fill}" stroke="{stroke}" stroke-width="1"/>')
+        out.append(f'<text x="{lx + 28}" y="{ly + 10}" fill="{MUTED}" font-size="12" font-family="{SANS}">{esc(label)}</text>')
+        lx += 28 + int(len(label) * 7.2) + 28
+    out.append('</svg>')
+    return "\n".join(out)
+
+
+FLOWS = []
+
+
+def flow(slug, title, intro, lanes, steps, table):
+    FLOWS.append(dict(slug=slug, title=title, intro=intro, lanes=lanes, steps=steps, table=table))
+
+
+# ===================== 1. ĐĂNG NHẬP =====================
+flow("dang-nhap", "Đăng nhập và phiên làm việc",
+     "Nhân viên, Ban Thanh tra, Ban Giám đốc đăng nhập ứng dụng bằng mã nhân viên và mật khẩu. "
+     "Mọi yêu cầu sau đó mang JWT; máy chủ kiểm lại phiên và quyền ở từng API.",
+     ["Người dùng", "Ứng dụng", "Máy chủ", "CSDL định danh"],
+     [("Người dùng", "Nhập mã nhân viên\nvà mật khẩu", "LoginScreen", "input"),
+      ("Ứng dụng", "Gửi qua HTTPS", "TLS + ghim chứng chỉ", "backend"),
+      ("Máy chủ", "Chặn đoán\nmật khẩu", "login_throttle · 429", "backend"),
+      ("CSDL định danh", "Đọc tài khoản", "users.password_hash", "store"),
+      ("Máy chủ", "So mật khẩu\nthời gian hằng", "bcrypt + hash giả", "focal"),
+      ("Máy chủ", "Kiểm khóa, quyền,\nmật khẩu tạm", "is_active · 72h", "backend"),
+      ("Máy chủ", "Cấp JWT", "sub · role · ver", "backend"),
+      ("Ứng dụng", "Bắt đổi mật khẩu\nnếu là mật khẩu tạm", "must_change_password", "input"),
+      ("Máy chủ", "Mọi API: kiểm JWT,\nphiên và quyền", "require_permission", "backend")],
+     [("Người dùng", "Nhập mã nhân viên và mật khẩu.", "Ô mật khẩu ẩn ký tự; bản phát hành chặn chụp màn hình.", "—"),
+      ("Ứng dụng", "Gửi <code>POST /api/v1/auth/login</code>.", "Chỉ HTTPS; bản phát hành ghim chứng chỉ máy chủ nên proxy chặn giữa không đọc được.", "Mất mạng → báo “Mất kết nối máy chủ”."),
+      ("Máy chủ", "Kiểm số lần sai gần đây của mã nhân viên.", "Chống dò mật khẩu: sai nhiều lần bị tạm khóa, trả 429 kèm thời gian chờ.", "429 + Retry-After."),
+      ("CSDL", "Tìm tài khoản theo mã nhân viên.", "Chỉ lưu băm bcrypt, không lưu mật khẩu rõ.", "Không có tài khoản → vẫn đi tiếp bước 5 với hash giả."),
+      ("Máy chủ", "So mật khẩu bằng bcrypt.", "Mã không tồn tại vẫn so với một hash giả → thời gian trả lời như nhau, không dò được mã nhân viên nào có thật.", "Sai → “Mã nhân viên hoặc mật khẩu không chính xác”."),
+      ("Máy chủ", "Kiểm tài khoản bị khóa, vai trò có được dùng app, mật khẩu tạm còn hạn 72 giờ.", "Quản trị viên chỉ dùng cổng web; mật khẩu tạm hết hạn phải xin cấp lại.", "403 với lời nhắn liên hệ Quản trị viên."),
+      ("Máy chủ", "Ký JWT chứa id, vai trò, <code>ver</code> = token_version.", "Đổi mật khẩu / bị khóa làm tăng token_version → mọi JWT cũ mất hiệu lực ngay.", "—"),
+      ("Ứng dụng", "Nếu mật khẩu là mật khẩu tạm: chuyển thẳng tới màn đổi mật khẩu.", "Mật khẩu tạm do Quản trị viên biết, nên phải đổi trước khi dùng.", "Bấm Hủy → đăng xuất."),
+      ("Máy chủ", "Mỗi API kiểm chữ ký JWT, hạn, <code>ver</code>, cờ phải đổi mật khẩu và quyền của vai trò.", "Phân quyền RBAC + kiểm theo đối tượng (vd. chỉ thành viên mới đọc được nhóm).", "401 → app về màn đăng nhập; 403/404 → báo không có quyền.")])
+
+# ===================== 2. BẢNG TIN =====================
+flow("bang-tin", "Đăng bài và đọc bảng tin",
+     "Bài viết có thể gửi toàn công ty hoặc một số phòng ban, kèm tệp, yêu cầu xác nhận đã đọc; "
+     "nhân viên được đăng ẩn danh trong hạn mức.",
+     ["Nhân viên", "Ứng dụng", "Máy chủ", "CSDL định danh"],
+     [("Nhân viên", "Soạn bài, chọn\nngười nhận", "phòng ban · ẩn danh", "input"),
+      ("Ứng dụng", "Gửi bài kèm JWT", "POST /posts", "backend"),
+      ("Máy chủ", "Kiểm quyền và\ngiới hạn tần suất", "POST_CREATE · 5/phút", "backend"),
+      ("Máy chủ", "Bài ẩn danh: trừ\nlượt, niêm phong tên", "5/ngày · 2 phần khóa", "focal"),
+      ("CSDL định danh", "Lưu bài", "posts · audience", "store"),
+      ("Ứng dụng", "Tải tệp đính kèm", "PDF·ảnh·Office ≤10MB", "backend"),
+      ("Máy chủ", "Lọc bài theo\nphòng ban người xem", "GET /posts", "backend"),
+      ("Ứng dụng", "Hiển thị có\nchữ chìm động", "mã NV + thời gian", "input")],
+     [("Nhân viên", "Nhấn “Chia sẻ thông báo hoặc ý kiến…”, nhập tiêu đề, nội dung, chọn phòng ban (trống = toàn công ty), tệp, tùy chọn ẩn danh.", "Bài ẩn danh không cho kèm tệp (tệp có thể lộ người gửi).", "—"),
+      ("Ứng dụng", "Gửi bài với JWT trong header.", "HTTPS + JWT.", "Lỗi mạng → báo, giữ nguyên nội dung đang soạn."),
+      ("Máy chủ", "Kiểm quyền đăng bài; quyền ghim / yêu cầu xác nhận chỉ cho Ban Giám đốc, Quản trị; tối đa 5 bài thường mỗi phút.", "Chống spam bằng đếm theo người, nguyên tử trong CSDL.", "429 “gửi quá nhanh”."),
+      ("Máy chủ", "Nếu ẩn danh: trừ 1 lượt (tối đa 5/ngày, chung với tin nhắn nhóm) và mã hóa danh tính tách 2 phần (Ban Giám đốc / Ban Thanh tra).", "Không ai một mình mở được tên người đăng; quota chỉ lưu ngày, không lưu giờ.", "Hết lượt → 429."),
+      ("CSDL", "Lưu bài, danh sách phòng ban nhận, phần danh tính đã niêm phong.", "Bài ẩn danh không có author_id rõ.", "—"),
+      ("Ứng dụng", "Tải từng tệp lên bài vừa tạo.", "Máy chủ kiểm đuôi + nội dung thật, giới hạn 10 MB, lưu tệp dạng bản mã.", "Tệp sai loại → đăng bài vẫn thành công, báo số tệp lỗi."),
+      ("Máy chủ", "Trả bài toàn công ty + bài gửi phòng ban của người xem; kèm bình luận, trạng thái đã đọc.", "Kiểm theo đối tượng: không xem được bài của phòng khác.", "—"),
+      ("Ứng dụng", "Hiển thị thẻ bài, “Xem thêm”, bình luận, “Tôi đã đọc”, “Ai đã đọc?”.", "Chữ chìm ghi mã nhân viên + thời gian để truy ra ảnh chụp bằng máy khác.", "—")])
+
+# ===================== 3. TRÒ CHUYỆN =====================
+flow("tro-chuyen", "Trò chuyện và báo tin nhắn mới",
+     "Tin nhắn riêng và nhóm được mã hóa khi lưu; người nhận biết có tin mới nhờ số tin chưa đọc "
+     "trên tab Trò chuyện và trong danh sách.",
+     ["Người gửi", "Máy chủ", "CSDL định danh", "Người nhận"],
+     [("Người gửi", "Nhập tin\n(thường / ẩn danh)", "ChatScreen", "input"),
+      ("Máy chủ", "Kiểm thành viên\nvà tần suất", "30 tin/phút", "backend"),
+      ("Máy chủ", "Mã hóa phong bì\ntin nhắn", "DEK · AES-256-GCM", "focal"),
+      ("CSDL định danh", "Lưu bản mã", "ẩn danh: không sender_id", "store"),
+      ("Máy chủ", "Dời mốc đã đọc\ncủa người gửi", "last_read_message_id", "backend"),
+      ("Người nhận", "Hỏi số tin\nchưa đọc mỗi 10 giây", "GET /chat/unread-count", "input"),
+      ("Người nhận", "Thấy huy hiệu,\ncuộc trò chuyện in đậm", "unread_count · preview", "input"),
+      ("Máy chủ", "Mở trò chuyện: giải\nmã, đánh dấu đã đọc", "GET …/messages", "backend")],
+     [("Người gửi", "Gõ tin, bấm gửi; trong nhóm có thể bật mặt nạ để gửi ẩn danh.", "Tin ẩn danh của mình chỉ được nhớ trong bộ nhớ (không ghi ra máy).", "—"),
+      ("Máy chủ", "Kiểm người gửi là thành viên cuộc trò chuyện; tin thường tối đa 30/phút; tin ẩn danh trừ hạn mức 5/ngày.", "Kiểm theo đối tượng: người ngoài nhóm nhận 404.", "429 → “gửi quá nhanh” / “hết lượt ẩn danh”."),
+      ("Máy chủ", "Mỗi tin một khóa DEK ngẫu nhiên; nội dung mã hóa AES-256-GCM, DEK được bọc bằng khóa chính; ràng buộc mã cuộc trò chuyện + mã tin.", "Lộ tệp CSDL không đọc được tin; tráo bản mã sang cuộc khác thì giải mã thất bại.", "—"),
+      ("CSDL", "Lưu bản mã. Tin ẩn danh không lưu người gửi; danh tính niêm phong 2 phần.", "Quản trị viên CSDL không biết ai gửi tin ẩn danh.", "—"),
+      ("Máy chủ", "Mốc đã đọc của người gửi dời lên tin vừa gửi (tin của mình không tính là mới).", "Mốc chỉ tăng, không lùi.", "—"),
+      ("Người nhận", "App hỏi tổng số tin chưa đọc mỗi 10 giây; danh sách trò chuyện tự tải lại mỗi 5 giây.", "Có JWT, chỉ đếm các cuộc người đó là thành viên.", "Mất mạng → giữ số cũ, thử lại."),
+      ("Người nhận", "Tab Trò chuyện có số đỏ; cuộc trò chuyện có tin mới in đậm, có số, xem trước tin cuối, lên đầu danh sách.", "Xem trước tin ẩn danh chỉ hiện “Ẩn danh: …”.", "—"),
+      ("Máy chủ", "Mở cuộc trò chuyện: giải mã tin, dời mốc đã đọc lên tin mới nhất → số chưa đọc về 0.", "Người mới vào nhóm bắt đầu từ mốc hiện tại, không bị báo cả lịch sử.", "Đang đọc tin cũ → hiện nút “N tin mới” thay vì tự cuộn.")])
+
+# ===================== 4. GỬI TỐ GIÁC =====================
+flow("gui-to-giac", "Gửi tố giác ẩn danh (chữ ký mù)",
+     "Máy chủ xác nhận người gửi là nhân viên thật (để chống spam) nhưng không thể nối hồ sơ với người gửi: "
+     "hai cụm máy chủ tách biệt, chữ ký mù, thời gian làm tròn.",
+     ["Ứng dụng\nngười tố giác", "Máy chủ\nđịnh danh (JWT)", "Máy chủ ẩn danh\n(không JWT)", "CSDL ẩn danh"],
+     [("Ứng dụng\nngười tố giác", "Soạn, làm sạch\nsiêu dữ liệu tệp", "EXIF · GPS · tên tệp", "input"),
+      ("Ứng dụng\nngười tố giác", "Mã hóa gửi riêng\nBan Thanh tra", "ECIES P-256", "backend"),
+      ("Ứng dụng\nngười tố giác", "Sinh mã hồ sơ,\nlàm mù thông điệp", "case_token · blind", "backend"),
+      ("Máy chủ\nđịnh danh (JWT)", "Trừ lượt trong\nngày rồi ký mù", "RSABSSA · 1/ngày", "focal"),
+      ("Ứng dụng\nngười tố giác", "Gỡ mù, chờ\nngẫu nhiên", "20–60 giây", "backend"),
+      ("Máy chủ ẩn danh\n(không JWT)", "Kiểm chữ ký\ntrước khi ghi tệp", "s^e mod N = H(m)", "focal"),
+      ("CSDL ẩn danh", "Lưu hồ sơ,\ngiờ làm tròn", "created_bucket", "store"),
+      ("Ứng dụng\nngười tố giác", "Cất mã hồ sơ\nvào kho mã hóa", "SQLCipher · Keystore", "backend")],
+     [("Ứng dụng", "Chọn loại vấn đề, tiêu đề, mô tả, bằng chứng; xem lại ở bước 2.", "Xóa EXIF/GPS/thiết bị trong ảnh, video, ghi âm và đổi tên tệp trước khi gửi.", "Tệp không đọc được → báo, không gửi."),
+      ("Ứng dụng", "Mã hóa tiêu đề + mô tả bằng ECIES (P-256, HKDF-SHA256, AES-256-GCM) với khóa công khai Ban Thanh tra.", "Chỉ Ban Thanh tra giải mã được; máy chủ chỉ thấy bản mã.", "—"),
+      ("Ứng dụng", "Sinh <code>case_token</code> ngẫu nhiên + cặp khóa ECDSA của hồ sơ; băm thông điệp (loại, bản mã, mã hồ sơ, khóa công khai, SHA-256 từng tệp) và làm mù.", "Máy chủ ký không nhìn thấy nội dung thật.", "—"),
+      ("Máy chủ định danh", "Kiểm JWT, trừ 1 lượt tố giác trong ngày (nguyên tử), ký lên bản đã làm mù.", "Biết “NV001 xin 1 chữ ký hôm nay” nhưng không biết chữ ký đó dùng cho hồ sơ nào.", "Hết lượt → 429; không trừ lượt nếu ký lỗi."),
+      ("Ứng dụng", "Gỡ mù thành chữ ký hợp lệ; chờ ngẫu nhiên 20–60 giây (đếm ngược trên màn hình) rồi mới gửi.", "Thời điểm xin chữ ký và thời điểm nộp hồ sơ không khớp nhau → không đối chiếu được.", "Đang gửi: chặn Back, ẩn thanh điều hướng."),
+      ("Máy chủ ẩn danh", "Nhận hồ sơ KHÔNG kèm JWT; kiểm mã hồ sơ đủ mạnh, trường không chứa “|”; dựng lại thông điệp và kiểm chữ ký mù.", "Kiểm chữ ký TRƯỚC khi ghi bất kỳ tệp nào ra đĩa; không ghi log IP/User-Agent.", "Sai chữ ký → 400, không lưu gì."),
+      ("CSDL ẩn danh", "Lưu hồ sơ, bản mã, bằng chứng (đã mã hóa), khóa công khai hồ sơ; thời gian làm tròn theo giờ.", "CSDL tách biệt với CSDL định danh; không có cột nào trỏ về nhân viên.", "—"),
+      ("Ứng dụng", "Lưu mã hồ sơ, khóa riêng hồ sơ, bản mô tả gốc vào kho SQLCipher riêng của tài khoản.", "Khóa kho bọc bằng Android Keystore; xóa nhanh được (sơ đồ 9).", "—")])
+
+# ===================== 5. THEO DÕI HỒ SƠ =====================
+flow("theo-doi-ho-so", "Theo dõi hồ sơ và trao đổi mã hóa đầu cuối",
+     "Người tố giác xem tiến độ và trao đổi với Ban Thanh tra chỉ bằng mã hồ sơ cất trong máy; "
+     "mọi tin đều được mã hóa và ký.",
+     ["Ứng dụng\nngười tố giác", "Máy chủ ẩn danh", "Ban Thanh tra"],
+     [("Ứng dụng\nngười tố giác", "Hỏi trạng thái\nbằng mã hồ sơ", "không JWT", "input"),
+      ("Máy chủ ẩn danh", "Trả trạng thái và\ntin (ẩn trường nội bộ)", "GET /cases/{token}", "backend"),
+      ("Ứng dụng\nngười tố giác", "So với kho, báo\nthông báo trung tính", "VISIBILITY_SECRET", "backend"),
+      ("Ứng dụng\nngười tố giác", "Kiểm chữ ký phản\nhồi rồi giải mã", "ECDSA · ECIES", "focal"),
+      ("Ứng dụng\nngười tố giác", "Trả lời: mã hóa\nvà ký bằng khóa hồ sơ", "ECIES + ECDSA", "input"),
+      ("Máy chủ ẩn danh", "Kiểm chủ hồ sơ,\nchống gửi lại", "409 nếu trùng bản mã", "focal"),
+      ("Ban Thanh tra", "Đọc trên cổng web\nnội bộ", "giải mã bằng khóa TT", "input")],
+     [("Ứng dụng", "Khi mở app / tab Hồ sơ / bấm làm mới: hỏi trạng thái từng hồ sơ trong kho.", "Không gửi JWT, không gửi mã máy → máy chủ không biết ai đang hỏi.", "Mất mạng → giữ trạng thái cũ."),
+      ("Máy chủ ẩn danh", "Trả trạng thái, tin nhắn, bằng chứng của hồ sơ.", "Ẩn bản sao nội bộ của Thanh tra; không ghi log mã hồ sơ.", "Sai mã → 404 chung chung."),
+      ("Ứng dụng", "So số tin, trạng thái với kho; có phản hồi mới → bật chấm đỏ tab Hồ sơ và một thông báo trung tính.", "Thông báo không có mã hồ sơ, không nhắc “tố giác”, không hiện trên màn hình khóa.", "—"),
+      ("Ứng dụng", "Kiểm chữ ký số của Ban Thanh tra trên phản hồi rồi mới giải mã và hiện.", "Kẻ ghi được vào CSDL cũng không giả danh Thanh tra được.", "Chữ ký sai → không hiện tin."),
+      ("Ứng dụng", "Mã hóa tin trả lời (ECIES tới khóa Thanh tra) và ký bằng khóa riêng ECDSA của hồ sơ; lưu bản gốc vào kho để đọc lại.", "Chỉ người giữ khóa riêng hồ sơ (người tố giác) mới gửi được tin vào hồ sơ.", "—"),
+      ("Máy chủ ẩn danh", "Kiểm chữ ký với khóa công khai đã lưu lúc nộp; từ chối nếu bản mã đã có (gói tin cũ gửi lại).", "So bản mã chứ không so chữ ký (chữ ký ECDSA có thể biến đổi mà vẫn hợp lệ).", "Sai chữ ký → 400; trùng → 409."),
+      ("Ban Thanh tra", "Thấy tin mới trong chi tiết hồ sơ trên cổng web.", "Giải mã phía máy chủ nội bộ bằng khóa riêng của Ban Thanh tra.", "—")])
+
+# ===================== 6. THANH TRA XỬ LÝ =====================
+flow("thanh-tra-xu-ly", "Ban Thanh tra xử lý hồ sơ trên cổng web",
+     "Cổng web quản trị chỉ mở trong mạng nội bộ. Ban Thanh tra giải mã, xem bằng chứng, đổi trạng thái "
+     "và gửi phản hồi đã ký.",
+     ["Ban Thanh tra\n(trình duyệt)", "Caddy\n(cổng vào)", "Máy chủ", "CSDL"],
+     [("Ban Thanh tra\n(trình duyệt)", "Mở /admin,\nđăng nhập", "mạng nội bộ", "input"),
+      ("Caddy\n(cổng vào)", "Chặn /admin từ\nInternet", "remote_ip nội bộ", "focal"),
+      ("Máy chủ", "Phiên cookie và\nquyền xem hồ sơ", "HttpOnly · CASE_VIEW", "backend"),
+      ("Máy chủ", "Giải mã hồ sơ\nbằng khóa Thanh tra", "ECIES · khóa EC", "focal"),
+      ("Ban Thanh tra\n(trình duyệt)", "Xem bằng chứng,\nđổi trạng thái", "lightbox · status", "input"),
+      ("Máy chủ", "Mã hóa và ký\nphản hồi", "ECIES + ECDSA", "backend"),
+      ("CSDL", "Lưu phản hồi và\nnhật ký kiểm toán", "audit_logs", "store")],
+     [("Ban Thanh tra", "Mở cổng web quản trị, đăng nhập bằng mã nhân viên.", "Đăng nhập web cũng dùng so mật khẩu thời gian hằng và chặn đoán mật khẩu.", "—"),
+      ("Caddy", "Reverse proxy chỉ cho đường dẫn /admin và API cán bộ đi qua nếu đến từ mạng nội bộ.", "Kẻ tấn công từ Internet không chạm được trang quản trị.", "Ngoài mạng nội bộ → 403/404."),
+      ("Máy chủ", "Phiên cookie HttpOnly, SameSite; kiểm vai trò có quyền xem hồ sơ (Ban Thanh tra).", "Ban Giám đốc / Quản trị không đọc được nội dung hồ sơ.", "Hết phiên → về trang đăng nhập."),
+      ("Máy chủ", "Bấm xem: giải mã tiêu đề, mô tả, tin nhắn bằng khóa riêng EC của Ban Thanh tra.", "Khóa riêng chỉ nằm ở máy chủ nội bộ; trang không lưu bản rõ vào bộ nhớ đệm.", "—"),
+      ("Ban Thanh tra", "Xem ảnh bằng chứng trong khung lớn, tải về; chuyển trạng thái (đang xử lý, đã xác minh, đóng).", "Mọi thao tác ghi nhật ký kiểm toán.", "—"),
+      ("Máy chủ", "Phản hồi được mã hóa tới khóa hồ sơ và ký bằng khóa Ban Thanh tra.", "App người tố giác kiểm chữ ký trước khi hiện (sơ đồ 5).", "—"),
+      ("CSDL", "Lưu phản hồi; ghi ai, làm gì, lúc nào vào nhật ký kiểm toán.", "Có dấu vết để hậu kiểm việc xử lý hồ sơ.", "—")])
+
+# ===================== 7. MỞ DANH TÍNH =====================
+flow("mo-danh-tinh", "Mở danh tính nội dung ẩn danh bị báo cáo",
+     "Bài viết hoặc tin nhắn ẩn danh chỉ được mở tên khi bị báo cáo VÀ cả Ban Giám đốc lẫn Ban Thanh tra "
+     "cùng đồng ý — không một ai mở được một mình.",
+     ["Nhân viên", "Máy chủ", "Ban Giám đốc", "Ban Thanh tra"],
+     [("Nhân viên", "Báo cáo nội dung\nẩn danh vi phạm", "lý do ≥ 5 ký tự", "input"),
+      ("Máy chủ", "Ghi báo cáo,\nđưa vào kiểm duyệt", "message_reports", "backend"),
+      ("Ban Giám đốc", "Xem xét, đồng ý\nkèm lý do", "IDENTITY_APPROVE", "input"),
+      ("Máy chủ", "Ghi phê duyệt 1/2\nvà nhật ký", "unmask_approvals", "backend"),
+      ("Ban Thanh tra", "Xem xét, đồng ý\nkèm lý do", "IDENTITY_APPROVE", "input"),
+      ("Máy chủ", "Đủ 2 vai trò: ghép\nkhóa, giải mã tên", "2 phần khóa", "focal"),
+      ("Ban Giám đốc", "Thấy người gửi\ncủa đúng nội dung đó", "chỉ nội dung bị báo cáo", "input")],
+     [("Nhân viên", "Nhấn giữ tin (hoặc ⋮ trên bài) → Báo cáo, chọn lý do gợi ý hoặc tự ghi.", "Người bị báo cáo không biết ai báo cáo.", "Báo cáo trùng → báo đã báo cáo rồi."),
+      ("Máy chủ", "Lưu báo cáo; nội dung xuất hiện trong mục Kiểm duyệt của Ban Giám đốc và Ban Thanh tra.", "Chỉ nội dung ẩn danh đã bị báo cáo mới được xin mở danh tính.", "—"),
+      ("Ban Giám đốc", "Mở Kiểm duyệt, đọc nội dung, bấm đồng ý mở danh tính kèm lý do.", "Lý do bắt buộc để hậu kiểm.", "—"),
+      ("Máy chủ", "Ghi phê duyệt theo vai trò (mỗi vai trò một lần) + nhật ký kiểm toán.", "Một vai trò không phê duyệt 2 lần được (ràng buộc duy nhất).", "Trùng → 409."),
+      ("Ban Thanh tra", "Làm tương tự, độc lập với Ban Giám đốc.", "Hai bên kiểm soát lẫn nhau.", "—"),
+      ("Máy chủ", "Khi có đủ phê duyệt của cả hai vai trò: ghép 2 phần khóa (một phần do mỗi bên giữ) để giải mã danh tính người gửi.", "Danh tính mã hóa sẵn lúc gửi; thiếu một bên thì không có đủ khóa.", "Chưa đủ → chỉ hiện “đã có 1/2 phê duyệt”."),
+      ("Ban Giám đốc / Thanh tra", "Thấy tên, mã nhân viên người gửi của đúng nội dung bị báo cáo.", "Các nội dung ẩn danh khác của cùng người vẫn ẩn.", "—")])
+
+# ===================== 8. QUẢN TRỊ TÀI KHOẢN =====================
+flow("quan-tri", "Quản trị tài khoản và mật khẩu tạm",
+     "Quản trị viên tạo tài khoản và đặt lại mật khẩu trên cổng web nội bộ; mật khẩu tạm ngẫu nhiên, "
+     "có hạn, buộc đổi ở lần đăng nhập đầu.",
+     ["Quản trị viên", "Máy chủ", "CSDL định danh", "Nhân viên"],
+     [("Quản trị viên", "Tạo tài khoản / đặt\nlại mật khẩu", "/admin/users", "input"),
+      ("Máy chủ", "Kiểm quyền và\nvai trò được gán", "USER_MANAGE", "backend"),
+      ("Máy chủ", "Sinh mật khẩu tạm\nngẫu nhiên, hạn 72 giờ", "secrets · bcrypt", "focal"),
+      ("CSDL định danh", "Lưu băm, thu hồi\nphiên cũ, nhật ký", "token_version + 1", "store"),
+      ("Quản trị viên", "Trao mật khẩu tạm\ntrực tiếp", "hiện một lần", "input"),
+      ("Nhân viên", "Đăng nhập, bị buộc\nđổi mật khẩu", "must_change_password", "input"),
+      ("Máy chủ", "Kiểm mật khẩu mới,\nthu hồi phiên khác", "≥ 8 · chữ + số", "backend")],
+     [("Quản trị viên", "Trang Người dùng: tạo tài khoản (mã, tên, phòng ban, vai trò) hoặc “Đặt lại mật khẩu”; khóa / mở khóa có hộp xác nhận.", "Chỉ truy cập được từ mạng nội bộ (Caddy).", "—"),
+      ("Máy chủ", "Kiểm quyền quản lý người dùng; chỉ gán được các vai trò cho phép qua web.", "Không tự nâng mình thành vai trò khác ngoài danh sách.", "403."),
+      ("Máy chủ", "Sinh mật khẩu tạm ngẫu nhiên, hạn 72 giờ, đánh dấu phải đổi.", "Không dùng mật khẩu mặc định chung; hết hạn thì vô dụng.", "—"),
+      ("CSDL", "Lưu băm bcrypt; tăng token_version để mọi phiên cũ bị đăng xuất; ghi nhật ký “Đặt lại mật khẩu”.", "Người đang giữ phiên cũ (nếu bị lộ) mất quyền ngay.", "—"),
+      ("Quản trị viên", "Mật khẩu tạm hiện một lần trên màn hình để trao trực tiếp cho nhân viên.", "Không gửi qua kênh khác, không lưu lại.", "—"),
+      ("Nhân viên", "Đăng nhập bằng mật khẩu tạm → app chuyển thẳng tới màn đổi mật khẩu.", "Quản trị viên biết mật khẩu tạm nhưng không biết mật khẩu thật sau đó.", "Quá 72 giờ → phải xin cấp lại."),
+      ("Máy chủ", "Kiểm mật khẩu mới ≥ 8 ký tự, có chữ và số, không chứa mã nhân viên, khác mật khẩu cũ; tăng token_version.", "Mọi thiết bị khác đăng nhập tài khoản này bị đăng xuất.", "Không đạt → báo lý do cụ thể.")])
+
+# ===================== 9. XÓA NHANH =====================
+flow("xoa-nhanh", "Xóa nhanh dữ liệu tố giác trên máy",
+     "Khi bị ép mở máy, người tố giác xóa mọi dấu vết tố giác của tài khoản mình bằng mã khẩn cấp; "
+     "dữ liệu bị hủy bằng cách xóa khóa (crypto-shredding).",
+     ["Nhân viên", "Ứng dụng", "Kho khóa\n(Keystore)", "Kho SQLCipher"],
+     [("Nhân viên", "Hồ sơ → ⋮ → Xóa\nnhanh, nhập mã", "6–8 chữ số", "input"),
+      ("Ứng dụng", "Kiểm mã khẩn cấp", "PBKDF2-SHA256", "backend"),
+      ("Kho khóa\n(Keystore)", "Xóa khóa mở kho\ncủa tài khoản", "crypto-shredding", "focal"),
+      ("Kho SQLCipher", "Xóa tệp kho;\nbản sao vô dụng", "AES-256 · không khóa", "store"),
+      ("Ứng dụng", "Gỡ thông báo,\nxóa phiên", "cancelAll · VaultOwner", "backend"),
+      ("Ứng dụng", "Về màn đăng nhập,\nkhông để lại dấu", "không toast", "input")],
+     [("Nhân viên", "Vào tab Hồ sơ → ⋮ → Xóa nhanh dữ liệu, nhập mã khẩn cấp (mặc định 999999, nên đổi ngay qua ⋮ → Đặt mã khẩn cấp).", "Mỗi tài khoản một mã riêng.", "Mã sai → báo sai, không xóa."),
+      ("Ứng dụng", "Băm mã nhập vào bằng PBKDF2-HMAC-SHA256 + salt, so với băm đã lưu.", "Không lưu mã rõ; so sánh thời gian hằng.", "—"),
+      ("Kho khóa", "Xóa bản bọc của khóa mở kho (khóa này được bọc bởi khóa AES trong Android Keystore).", "Không còn khóa → kho không thể giải mã, kể cả khi ai đó đã sao chép tệp trước đó.", "—"),
+      ("Kho SQLCipher", "Xóa tệp kho của tài khoản; kho của tài khoản khác trên cùng máy không bị ảnh hưởng.", "Bản sao còn sót (sao lưu, khôi phục tệp) chỉ là dữ liệu ngẫu nhiên.", "—"),
+      ("Ứng dụng", "Gỡ mọi thông báo đang hiện, xóa phiên đăng nhập.", "Không còn thông báo gợi ý đã có tố giác.", "—"),
+      ("Ứng dụng", "Quay về màn đăng nhập như vừa mở app; không hiện thông báo “đã xóa”.", "Người ép buộc không thấy dấu hiệu vừa có dữ liệu bị xóa.", "—")])
+
+
+CSS = """
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--paper:%s;--ink:%s;--muted:%s;--accent:%s;--rule:rgba(15,23,42,.12);
+--sans:'Be Vietnam Pro',system-ui,sans-serif;--serif:'Noto Serif',Georgia,serif;--mono:'IBM Plex Mono',ui-monospace,monospace}
+body{font-family:var(--sans);background:var(--paper);color:var(--ink);line-height:1.55;padding:3rem 1.5rem}
+.page{max-width:1240px;margin:0 auto}
+.eyebrow{font-family:var(--mono);font-size:.72rem;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem}
+h1{font-family:var(--serif);font-weight:400;font-size:clamp(1.7rem,2.6vw + .8rem,2.4rem);line-height:1.15;letter-spacing:-.01em;margin-bottom:.8rem}
+.lead{max-width:760px;color:var(--muted);margin-bottom:1.6rem}
+nav.toc{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:.4rem 1.5rem;margin-bottom:3rem;padding:1rem 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+nav.toc a{color:var(--ink);text-decoration:none;font-size:.95rem}
+nav.toc a span{font-family:var(--mono);color:var(--accent);margin-right:.5rem}
+nav.toc a:hover{color:var(--accent)}
+section{margin-bottom:4rem;scroll-margin-top:1rem}
+h2{font-family:var(--serif);font-weight:400;font-size:1.6rem;line-height:1.2;margin-bottom:.4rem}
+h2 small{font-family:var(--mono);font-size:.8rem;color:var(--accent);margin-right:.6rem;vertical-align:middle}
+section > p{max-width:780px;color:var(--muted);margin-bottom:1rem}
+.figure{overflow-x:auto;border:1px solid var(--rule);border-radius:8px;background:var(--paper);margin-bottom:1rem}
+.figure svg{display:block;width:100%%}
+table{width:100%%;border-collapse:collapse;font-size:.9rem}
+th{font-family:var(--mono);font-size:.7rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:left;padding:.5rem .6rem;border-bottom:1px solid var(--ink)}
+td{padding:.55rem .6rem;border-bottom:1px solid var(--rule);vertical-align:top}
+td:first-child{font-family:var(--mono);color:var(--accent);font-weight:600;width:2.2rem}
+td:nth-child(2){font-weight:600;width:10rem}
+td:nth-child(4){color:var(--muted)}
+td:nth-child(5){color:var(--muted);width:15rem}
+code{font-family:var(--mono);font-size:.85em;background:rgba(37,71,208,.07);padding:0 .25em;border-radius:3px}
+.tablewrap{overflow-x:auto}
+footer{color:var(--muted);font-size:.85rem;border-top:1px solid var(--rule);padding-top:1rem}
+@media print{body{padding:0}section{break-inside:avoid-page}.figure{border:none}}
+""" % (PAPER, INK, MUTED, ACCENT)
+
+parts = []
+parts.append("<!DOCTYPE html>\n<html lang=\"vi\">\n<head>\n<meta charset=\"UTF-8\">\n"
+             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n"
+             "<title>Sơ đồ luồng chức năng · Cổng Nội Bộ</title>\n"
+             "<link href=\"https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap\" rel=\"stylesheet\">\n"
+             f"<style>{CSS}</style>\n</head>\n<body>\n<div class=\"page\">\n")
+parts.append('<p class="eyebrow">Swimlane · Cổng Nội Bộ (ATBM)</p>\n<h1>Sơ đồ luồng từng chức năng</h1>\n'
+             '<p class="lead">Mỗi sơ đồ đọc từ trái sang phải; mỗi làn là một tác nhân (người hoặc thành phần hệ thống). '
+             'Ô viền xanh là bước bảo mật then chốt của luồng. Bảng dưới mỗi sơ đồ giải thích từng bước, '
+             'kỹ thuật an toàn được dùng và điều xảy ra khi có lỗi. Chi tiết kỹ thuật: <code>docs/ky-thuat-atbm.md</code>.</p>\n')
+parts.append('<nav class="toc">' + "".join(
+    f'<a href="#{f["slug"]}"><span>{i + 1:02d}</span>{esc(f["title"])}</a>' for i, f in enumerate(FLOWS)) + '</nav>\n')
+for i, f in enumerate(FLOWS):
+    desc = f'Sơ đồ làn: {f["title"].lower()}, gồm ' + "; ".join(
+        s[1].replace("\n", " ") for s in f["steps"]) + "."
+    parts.append(f'<section id="{f["slug"]}">\n<h2><small>{i + 1:02d}</small>{esc(f["title"])}</h2>\n<p>{esc(f["intro"])}</p>\n')
+    parts.append('<div class="figure">' + svg_for(f["slug"], f["title"], desc, f["lanes"], f["steps"]) + '</div>\n')
+    rows = "".join(
+        f'<tr><td>{k + 1}</td><td>{esc(who)}</td><td>{what}</td><td>{sec}</td><td>{err}</td></tr>'
+        for k, (who, what, sec, err) in enumerate(f["table"]))
+    parts.append('<div class="tablewrap"><table><thead><tr><th>#</th><th>Ai</th><th>Việc xảy ra</th>'
+                 '<th>An toàn bảo mật</th><th>Khi lỗi</th></tr></thead><tbody>' + rows + '</tbody></table></div>\n</section>\n')
+    assert len(f["table"]) == len(f["steps"]), f["slug"]
+parts.append('<footer>Sinh từ mã nguồn dự án (backend FastAPI, ứng dụng Android, cổng web). '
+             'Khi luồng thay đổi, cập nhật kịch bản sinh và chạy lại.</footer>\n</div>\n</body>\n</html>\n')
+open(OUT, "w").write("".join(parts))
+print("wrote", OUT, len(FLOWS), "flows")

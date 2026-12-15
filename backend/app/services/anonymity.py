@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.crypto import chat_vault
 from app.models.chat import AnonymousPostQuota
 from app.models.identified import AnonymousPost, Post, User
+from app.services.quota import consume_quota
 
 DAILY_ANONYMOUS_POST_LIMIT = 5
 ANONYMOUS_NAME = "Ẩn danh"
@@ -19,18 +20,15 @@ POST_SCOPE_ID = 0
 
 
 def consume_daily_quota(db: Session, user_id: int) -> None:
-    """Giới hạn chung cho cả bài viết và tin nhắn ẩn danh trong một ngày."""
+    """Giới hạn chung cho cả bài viết và tin nhắn ẩn danh trong một ngày (trừ lượt nguyên tử,
+    an toàn khi gửi đồng thời). Không commit: lượt chỉ bị trừ khi bài / tin được lưu."""
     today = datetime.now(timezone.utc).date().isoformat()
-    quota = db.query(AnonymousPostQuota).filter_by(user_id=user_id, day=today).first()
-    if not quota:
-        quota = AnonymousPostQuota(user_id=user_id, day=today, post_count=0)
-        db.add(quota)
-    if quota.post_count >= DAILY_ANONYMOUS_POST_LIMIT:
+    if not consume_quota(db, AnonymousPostQuota, {"user_id": user_id, "day": today}, "post_count",
+                         DAILY_ANONYMOUS_POST_LIMIT):
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             f"Bạn đã dùng hết {DAILY_ANONYMOUS_POST_LIMIT} lượt ẩn danh hôm nay.",
         )
-    quota.post_count += 1
 
 
 def make_post_anonymous(db: Session, post: Post, user: User) -> None:

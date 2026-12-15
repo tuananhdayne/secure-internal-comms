@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.db.session import get_db
@@ -10,6 +9,7 @@ from app.crypto.key_manager import key_manager
 from app.crypto.blind_signature import BlindSignatureEngine, parse_rsa_int
 from app.schemas.compliance import OfficerKeysResponse, BlindSignRequest, BlindSignResponse
 from app.api.deps import require_permission
+from app.services.quota import consume_quota, used
 from app.core.permissions import Perm
 
 router = APIRouter(tags=["Compliance & Blind Signatures"])
@@ -45,40 +45,11 @@ def request_blind_signature(
     - Hệ thống chỉ đếm số lượt `request_count`, TUYỆT ĐỐI KHÔNG GHI THỜI GIAN (timestamp)
       vào bảng `blind_sign_quotas` để triệt tiêu đòn tấn công Timing Correlation.
     """
-    # 1. Tính mã tuần hiện tại (YYYYWW), ví dụ: 202644
-    now = datetime.now(timezone.utc)
-    week_epoch = int(now.strftime("%Y%W"))
+    # 1. Mã tuần hiện tại (YYYYWW), ví dụ: 202644
+    week_epoch = int(datetime.now(timezone.utc).strftime("%Y%W"))
+    keys = {"user_id": current_user.id, "week_epoch": week_epoch}
 
-    # 2. Truy vấn hạn mức trong tuần với khóa dòng (row-level lock) chống race condition
-    quota = db.query(BlindSignQuota).filter(
-        BlindSignQuota.user_id == current_user.id,
-        BlindSignQuota.week_epoch == week_epoch
-    ).with_for_update().first()
-
-    if not quota:
-        try:
-            quota = BlindSignQuota(
-                user_id=current_user.id,
-                week_epoch=week_epoch,
-                request_count=0
-            )
-            db.add(quota)
-            db.commit()
-            db.refresh(quota)
-        except IntegrityError:
-            db.rollback()
-            quota = db.query(BlindSignQuota).filter(
-                BlindSignQuota.user_id == current_user.id,
-                BlindSignQuota.week_epoch == week_epoch
-            ).with_for_update().first()
-
-    if quota and quota.request_count >= settings.WEEKLY_BLIND_SIGN_QUOTA:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Bạn đã vượt quá hạn mức xin chữ ký mù trong tuần (Tối đa {settings.WEEKLY_BLIND_SIGN_QUOTA} lượt/tuần)."
-        )
-
-    # 3. Parse m* từ hex hoặc chuỗi số nguyên
+    # 2. Kiểm tra định dạng trước, để yêu cầu sai không tốn lượt
     try:
         m_star = parse_rsa_int(req.blinded_hash)
     except ValueError:
@@ -87,20 +58,27 @@ def request_blind_signature(
             detail="Giá trị băm làm mù (blinded_hash) không đúng định dạng."
         )
 
-    # 4. Ký mù RSA: s* = (m*)^d mod N
+    # 3. Trừ lượt NGUYÊN TỬ (an toàn khi gửi đồng thời) — chỉ đếm, không ghi thời điểm
+    if not consume_quota(db, BlindSignQuota, keys, "request_count", settings.WEEKLY_BLIND_SIGN_QUOTA):
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Bạn đã vượt quá hạn mức xin chữ ký mù trong tuần (Tối đa {settings.WEEKLY_BLIND_SIGN_QUOTA} lượt/tuần)."
+        )
+
+    # 4. Ký mù RSA: s* = (m*)^d mod N. Lỗi -> rollback, không mất lượt.
     try:
         s_star = BlindSignatureEngine.blind_sign(m_star)
     except ValueError as e:
+        db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
         )
-
-    # 5. Tăng lượt ký và commit (Không cập nhật timestamp)
-    quota.request_count += 1
     db.commit()
+    request_count = used(db, BlindSignQuota, keys, "request_count")
 
     return BlindSignResponse(
         blind_signature=hex(s_star),
-        remaining_quota=settings.WEEKLY_BLIND_SIGN_QUOTA - quota.request_count
+        remaining_quota=settings.WEEKLY_BLIND_SIGN_QUOTA - request_count
     )

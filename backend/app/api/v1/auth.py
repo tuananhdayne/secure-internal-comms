@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.models.identified import User
-from app.core.security import verify_password, create_access_token
+from app.core.security import check_login_password, create_access_token
 from app.schemas.auth import ChangePasswordRequest, TokenResponse, UserResponse
 from app.api.deps import get_authenticated_user
 from app.services import passwords
@@ -36,7 +36,7 @@ def login(
 
     user = db.query(User).filter(User.employee_code == employee_code).first()
 
-    if not user or not verify_password(form_data.password, user.password_hash):
+    if not check_login_password(user, form_data.password):
         login_throttle.record_failure(employee_code)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

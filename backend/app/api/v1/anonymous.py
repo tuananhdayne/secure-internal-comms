@@ -83,9 +83,9 @@ async def submit_anonymous_case(
     if db.query(WhistleCase.id).filter(WhistleCase.case_token == token).first():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=ERR_TOKEN_EXISTS)
 
-    # 1. Lưu tệp bằng chứng (đã tẩy EXIF, chuẩn hóa tên/MIME) và lấy SHA-256 từng tệp
+    # 1. Đọc + làm sạch tệp bằng chứng trong bộ nhớ và lấy SHA-256 từng tệp (CHƯA ghi đĩa)
     try:
-        stored = await evidence_service.store_uploads(files)
+        prepared = await evidence_service.prepare_uploads(files)
     except evidence_service.EvidenceRejected as exc:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc))
     except Exception as exc:
@@ -99,16 +99,24 @@ async def submit_anonymous_case(
         case_token=token,
         case_public_key=case_public_key.strip(),
     )
-    message = payload_message(**fields, evidence_file_hashes=[item.sha256 for item in stored])
+    # Thông điệp ký mù nối các trường bằng "|": trường chứa "|" làm cách tách trường nhập nhằng
+    # (cùng chuỗi byte, khác nội dung). App chỉ gửi hex / mã cố định nên không bao giờ có "|".
+    if any("|" in value for value in fields.values()):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Dữ liệu hồ sơ chứa ký tự không hợp lệ.")
+    message = payload_message(**fields, evidence_file_hashes=[item.sha256 for item in prepared])
     raw_sig = unblinded_signature.strip()
     try:
         s = parse_rsa_int(raw_sig)
     except ValueError:
-        evidence_service.discard(stored)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=ERR_SIG_FORMAT)
     if not BlindSignatureEngine.verify(message, s):
-        evidence_service.discard(stored)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=ERR_SIG_INVALID)
+
+    # Chữ ký hợp lệ -> mới mã hóa + ghi tệp xuống đĩa
+    try:
+        stored = evidence_service.persist_uploads(prepared)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Không lưu được tệp bằng chứng: {exc}")
 
     # 3. Lưu hồ sơ (không có cột định danh nào; thời gian làm tròn theo giờ)
     bucket = _hour_bucket(datetime.now(timezone.utc))

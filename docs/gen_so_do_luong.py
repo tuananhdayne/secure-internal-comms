@@ -139,16 +139,16 @@ flow("dang-nhap", "Đăng nhập và phiên làm việc",
       ("Máy chủ", "So mật khẩu\nthời gian hằng", "bcrypt + hash giả", "focal"),
       ("Máy chủ", "Kiểm khóa, quyền,\nmật khẩu tạm", "is_active · 72h", "backend"),
       ("Máy chủ", "Cấp JWT", "sub · role · ver", "backend"),
-      ("Ứng dụng", "Bắt đổi mật khẩu\nnếu là mật khẩu tạm", "must_change_password", "input"),
+      ("Ứng dụng", "Giữ JWT trong RAM,\nbắt đổi nếu MK tạm", "RAM · must_change_password", "store"),
       ("Máy chủ", "Mọi API: kiểm JWT,\nphiên và quyền", "require_permission", "backend")],
      [("Người dùng", "Nhập mã nhân viên và mật khẩu.", "Ô mật khẩu ẩn ký tự; bản phát hành chặn chụp màn hình.", "—"),
       ("Ứng dụng", "Gửi <code>POST /api/v1/auth/login</code>.", "Chỉ HTTPS; bản phát hành ghim chứng chỉ máy chủ nên proxy chặn giữa không đọc được.", "Mất mạng → báo “Mất kết nối máy chủ”."),
       ("Máy chủ", "Kiểm số lần sai gần đây của mã nhân viên.", "Chống dò mật khẩu: sai nhiều lần bị tạm khóa, trả 429 kèm thời gian chờ.", "429 + Retry-After."),
-      ("CSDL", "Tìm tài khoản theo mã nhân viên.", "Chỉ lưu băm bcrypt, không lưu mật khẩu rõ.", "Không có tài khoản → vẫn đi tiếp bước 5 với hash giả."),
+      ("CSDL", "Tìm tài khoản theo mã nhân viên (<code>app.db</code> · Cụm 1).", "Chỉ lưu băm bcrypt, không lưu mật khẩu rõ.", "Không có tài khoản → vẫn đi tiếp bước 5 với hash giả."),
       ("Máy chủ", "So mật khẩu bằng bcrypt.", "Mã không tồn tại vẫn so với một hash giả → thời gian trả lời như nhau, không dò được mã nhân viên nào có thật.", "Sai → “Mã nhân viên hoặc mật khẩu không chính xác”."),
       ("Máy chủ", "Kiểm tài khoản bị khóa, vai trò có được dùng app, mật khẩu tạm còn hạn 72 giờ.", "Quản trị viên chỉ dùng cổng web; mật khẩu tạm hết hạn phải xin cấp lại.", "403 với lời nhắn liên hệ Quản trị viên."),
       ("Máy chủ", "Ký JWT chứa id, vai trò, <code>ver</code> = token_version.", "Đổi mật khẩu / bị khóa làm tăng token_version → mọi JWT cũ mất hiệu lực ngay.", "—"),
-      ("Ứng dụng", "Nếu mật khẩu là mật khẩu tạm: chuyển thẳng tới màn đổi mật khẩu.", "Mật khẩu tạm do Quản trị viên biết, nên phải đổi trước khi dùng.", "Bấm Hủy → đăng xuất."),
+      ("Ứng dụng", "Giữ JWT trong <strong>RAM</strong> (không ghi xuống đĩa); nếu là mật khẩu tạm thì chuyển thẳng tới màn đổi mật khẩu.", "Đóng hẳn app hoặc đăng xuất là xóa phiên; mật khẩu tạm buộc đổi trước khi dùng.", "Bấm Hủy → đăng xuất."),
       ("Máy chủ", "Mỗi API kiểm chữ ký JWT, hạn, <code>ver</code>, cờ phải đổi mật khẩu và quyền của vai trò.", "Phân quyền RBAC + kiểm theo đối tượng (vd. chỉ thành viên mới đọc được nhóm).", "401 → app về màn đăng nhập; 403/404 → báo không có quyền.")])
 
 # ===================== 2. BẢNG TIN =====================
@@ -160,16 +160,16 @@ flow("bang-tin", "Đăng bài và đọc bảng tin",
       ("Ứng dụng", "Gửi bài kèm JWT", "POST /posts", "backend"),
       ("Máy chủ", "Kiểm quyền và\ngiới hạn tần suất", "POST_CREATE · 5/phút", "backend"),
       ("Máy chủ", "Bài ẩn danh: trừ\nlượt, niêm phong tên", "5/ngày · 2 phần khóa", "focal"),
-      ("CSDL định danh", "Lưu bài", "posts · audience", "store"),
-      ("Ứng dụng", "Tải tệp đính kèm", "PDF·ảnh·Office ≤10MB", "backend"),
+      ("CSDL định danh", "Lưu bài (app.db)", "posts · audience", "store"),
+      ("Ứng dụng", "Tải tệp đính kèm", "uploads/docs/*.bin", "store"),
       ("Máy chủ", "Lọc bài theo\nphòng ban người xem", "GET /posts", "backend"),
       ("Ứng dụng", "Hiển thị có\nchữ chìm động", "mã NV + thời gian", "input")],
      [("Nhân viên", "Nhấn “Chia sẻ thông báo hoặc ý kiến…”, nhập tiêu đề, nội dung, chọn phòng ban (trống = toàn công ty), tệp, tùy chọn ẩn danh.", "Bài ẩn danh không cho kèm tệp (tệp có thể lộ người gửi).", "—"),
       ("Ứng dụng", "Gửi bài với JWT trong header.", "HTTPS + JWT.", "Lỗi mạng → báo, giữ nguyên nội dung đang soạn."),
       ("Máy chủ", "Kiểm quyền đăng bài; quyền ghim / yêu cầu xác nhận chỉ cho Ban Giám đốc, Quản trị; tối đa 5 bài thường mỗi phút.", "Chống spam bằng đếm theo người, nguyên tử trong CSDL.", "429 “gửi quá nhanh”."),
       ("Máy chủ", "Nếu ẩn danh: trừ 1 lượt (tối đa 5/ngày, chung với tin nhắn nhóm) và mã hóa danh tính tách 2 phần (Ban Giám đốc / Ban Thanh tra).", "Không ai một mình mở được tên người đăng; quota chỉ lưu ngày, không lưu giờ.", "Hết lượt → 429."),
-      ("CSDL", "Lưu bài, danh sách phòng ban nhận, phần danh tính đã niêm phong.", "Bài ẩn danh không có author_id rõ.", "—"),
-      ("Ứng dụng", "Tải từng tệp lên bài vừa tạo.", "Máy chủ kiểm đuôi + nội dung thật, giới hạn 10 MB, lưu tệp dạng bản mã.", "Tệp sai loại → đăng bài vẫn thành công, báo số tệp lỗi."),
+      ("CSDL", "Lưu bài, danh sách phòng ban nhận, phần danh tính đã niêm phong vào <code>app.db</code> (Cụm 1).", "Bài ẩn danh không có author_id rõ.", "—"),
+      ("Ứng dụng", "Tải từng tệp lên bài vừa tạo; server mã hóa AES-256-GCM và ghi ra ổ đĩa <code>uploads/docs/&lt;uid&gt;.bin</code>.", "Máy chủ kiểm đuôi + nội dung thật (≤ 10 MB), tẩy EXIF ảnh trước khi mã hóa ghi đĩa.", "Tệp sai loại → đăng bài vẫn thành công, báo số tệp lỗi."),
       ("Máy chủ", "Trả bài toàn công ty + bài gửi phòng ban của người xem; kèm bình luận, trạng thái đã đọc.", "Kiểm theo đối tượng: không xem được bài của phòng khác.", "—"),
       ("Ứng dụng", "Hiển thị thẻ bài, “Xem thêm”, bình luận, “Tôi đã đọc”, “Ai đã đọc?”.", "Chữ chìm ghi mã nhân viên + thời gian để truy ra ảnh chụp bằng máy khác.", "—")])
 
@@ -181,7 +181,7 @@ flow("tro-chuyen", "Trò chuyện và báo tin nhắn mới",
      [("Người gửi", "Nhập tin\n(thường / ẩn danh)", "ChatScreen", "input"),
       ("Máy chủ", "Kiểm thành viên\nvà tần suất", "30 tin/phút", "backend"),
       ("Máy chủ", "Mã hóa phong bì\ntin nhắn", "DEK · AES-256-GCM", "focal"),
-      ("CSDL định danh", "Lưu bản mã", "ẩn danh: không sender_id", "store"),
+      ("CSDL định danh", "Lưu bản mã (app.db)", "ẩn danh: không sender_id", "store"),
       ("Máy chủ", "Dời mốc đã đọc\ncủa người gửi", "last_read_message_id", "backend"),
       ("Người nhận", "Hỏi số tin\nchưa đọc mỗi 10 giây", "GET /chat/unread-count", "input"),
       ("Người nhận", "Thấy huy hiệu,\ncuộc trò chuyện in đậm", "unread_count · preview", "input"),
@@ -203,19 +203,19 @@ flow("gui-to-giac", "Gửi tố giác ẩn danh (chữ ký mù)",
      [("Ứng dụng\nngười tố giác", "Soạn, làm sạch\nsiêu dữ liệu tệp", "EXIF · GPS · tên tệp", "input"),
       ("Ứng dụng\nngười tố giác", "Mã hóa gửi riêng\nBan Thanh tra", "ECIES P-256", "backend"),
       ("Ứng dụng\nngười tố giác", "Sinh mã hồ sơ,\nlàm mù thông điệp", "case_token · blind", "backend"),
-      ("Máy chủ\nđịnh danh (JWT)", "Trừ lượt trong\nngày rồi ký mù", "RSABSSA · 1/ngày", "focal"),
+      ("Máy chủ\nđịnh danh (JWT)", "Trừ lượt trong\ntuần rồi ký mù", "RSABSSA · 5/tuần", "focal"),
       ("Ứng dụng\nngười tố giác", "Gỡ mù, chờ\nngẫu nhiên", "20–60 giây", "backend"),
-      ("Máy chủ ẩn danh\n(không JWT)", "Kiểm chữ ký\ntrước khi ghi tệp", "s^e mod N = H(m)", "focal"),
-      ("CSDL ẩn danh", "Lưu hồ sơ,\ngiờ làm tròn", "created_bucket", "store"),
-      ("Ứng dụng\nngười tố giác", "Cất mã hồ sơ\nvào kho mã hóa", "SQLCipher · Keystore", "backend")],
-     [("Ứng dụng", "Chọn loại vấn đề, tiêu đề, mô tả, bằng chứng; xem lại ở bước 2.", "Xóa EXIF/GPS/thiết bị trong ảnh, video, ghi âm và đổi tên tệp trước khi gửi.", "Tệp không đọc được → báo, không gửi."),
+      ("Máy chủ ẩn danh\n(không JWT)", "Kiểm chữ ký,\nmã hóa tệp", "s^e mod N = H(m)", "focal"),
+      ("CSDL ẩn danh", "Lưu DB Cụm 2 &\ntệp .enc trên đĩa", "app.db · uploads/*.enc", "store"),
+      ("Ứng dụng\nngười tố giác", "Lưu máy khách:\nkho mã hóa riêng", "SQLCipher · Keystore", "store")],
+     [("Ứng dụng", "Chọn loại vấn đề, tiêu đề, mô tả, bằng chứng; xem lại ở bước 2.", "Xóa EXIF/GPS/thiết bị trong ảnh, video, ghi âm và đổi tên tệp trước khi gửi; xóa bản tạm ở <code>cacheDir</code> sau khi gửi.", "Tệp không đọc được → báo, không gửi."),
       ("Ứng dụng", "Mã hóa tiêu đề + mô tả bằng ECIES (P-256, HKDF-SHA256, AES-256-GCM) với khóa công khai Ban Thanh tra.", "Chỉ Ban Thanh tra giải mã được; máy chủ chỉ thấy bản mã.", "—"),
       ("Ứng dụng", "Sinh <code>case_token</code> ngẫu nhiên + cặp khóa ECDSA của hồ sơ; băm thông điệp (loại, bản mã, mã hồ sơ, khóa công khai, SHA-256 từng tệp) và làm mù.", "Máy chủ ký không nhìn thấy nội dung thật.", "—"),
-      ("Máy chủ định danh", "Kiểm JWT, trừ 1 lượt tố giác trong ngày (nguyên tử), ký lên bản đã làm mù.", "Biết “NV001 xin 1 chữ ký hôm nay” nhưng không biết chữ ký đó dùng cho hồ sơ nào.", "Hết lượt → 429; không trừ lượt nếu ký lỗi."),
-      ("Ứng dụng", "Gỡ mù thành chữ ký hợp lệ; chờ ngẫu nhiên 20–60 giây (đếm ngược trên màn hình) rồi mới gửi.", "Thời điểm xin chữ ký và thời điểm nộp hồ sơ không khớp nhau → không đối chiếu được.", "Đang gửi: chặn Back, ẩn thanh điều hướng."),
-      ("Máy chủ ẩn danh", "Nhận hồ sơ KHÔNG kèm JWT; kiểm mã hồ sơ đủ mạnh, trường không chứa “|”; dựng lại thông điệp và kiểm chữ ký mù.", "Kiểm chữ ký TRƯỚC khi ghi bất kỳ tệp nào ra đĩa; không ghi log IP/User-Agent.", "Sai chữ ký → 400, không lưu gì."),
-      ("CSDL ẩn danh", "Lưu hồ sơ, bản mã, bằng chứng (đã mã hóa), khóa công khai hồ sơ; thời gian làm tròn theo giờ.", "CSDL tách biệt với CSDL định danh; không có cột nào trỏ về nhân viên.", "—"),
-      ("Ứng dụng", "Lưu mã hồ sơ, khóa riêng hồ sơ, bản mô tả gốc vào kho SQLCipher riêng của tài khoản.", "Khóa kho bọc bằng Android Keystore; xóa nhanh được (sơ đồ 9).", "—")])
+      ("Máy chủ định danh", "Kiểm JWT, trừ 1 lượt xin chữ ký trong tuần (tối đa 5 lượt/tuần, nguyên tử), ký lên bản đã làm mù.", "Biết “NV001 xin 1 chữ ký tuần này” (bảng <code>blind_sign_quotas</code> chỉ lưu <code>YYYYWW</code>, không timestamp) nên không biết dùng cho hồ sơ nào.", "Hết lượt → 429; không trừ lượt nếu ký lỗi."),
+      ("Ứng dụng", "Gỡ mù thành chữ ký hợp lệ; chờ ngẫu nhiên 20–60 giây (đếm ngược trên màn hình) rồi mới gửi qua kết nối TCP/TLS riêng.", "Thời điểm xin chữ ký và thời điểm nộp hồ sơ không khớp nhau → không đối chiếu được.", "Đang gửi: chặn Back, ẩn thanh điều hướng."),
+      ("Máy chủ ẩn danh", "Nhận hồ sơ KHÔNG kèm JWT; kiểm mã hồ sơ đủ mạnh, trường không chứa “|”; dựng lại thông điệp và kiểm chữ ký mù.", "Nếu sai chữ ký thì xóa ngay tệp vừa ghi (<code>discard</code>); không ghi log IP/User-Agent.", "Sai chữ ký → 400, không lưu gì."),
+      ("CSDL & Ổ đĩa (Server)", "Lưu bản mã hồ sơ và tham chiếu vào <strong>Cụm 2 trong <code>app.db</code></strong> (<code>created_bucket</code> làm tròn giờ); tệp bằng chứng được mã hóa AES-256-GCM + bọc ECIES thành <code>uploads/evidences/&lt;uuid&gt;.enc</code> trên ổ đĩa.", "Cụm 2 tách biệt với Cụm 1, không có cột nào trỏ về nhân viên; không phục vụ tĩnh thư mục uploads.", "—"),
+      ("Kho máy khách (Client)", "Lưu <code>case_token</code>, khóa riêng hồ sơ, tiêu đề gốc vào kho <strong>SQLCipher</strong> riêng của tài khoản trên điện thoại (<code>vault_&lt;ownerId&gt;.db</code>).", "Khóa mở kho bọc bằng Android Keystore; chặn cloud-backup/chuyển máy; xóa nhanh được (sơ đồ 9).", "—")])
 
 # ===================== 5. THEO DÕI HỒ SƠ =====================
 flow("theo-doi-ho-so", "Theo dõi hồ sơ và trao đổi mã hóa đầu cuối",
@@ -233,7 +233,7 @@ flow("theo-doi-ho-so", "Theo dõi hồ sơ và trao đổi mã hóa đầu cuố
       ("Máy chủ ẩn danh", "Trả trạng thái, tin nhắn, bằng chứng của hồ sơ.", "Ẩn bản sao nội bộ của Thanh tra; không ghi log mã hồ sơ.", "Sai mã → 404 chung chung."),
       ("Ứng dụng", "So số tin, trạng thái với kho; có phản hồi mới → bật chấm đỏ tab Hồ sơ và một thông báo trung tính.", "Thông báo không có mã hồ sơ, không nhắc “tố giác”, không hiện trên màn hình khóa.", "—"),
       ("Ứng dụng", "Kiểm chữ ký số của Ban Thanh tra trên phản hồi rồi mới giải mã và hiện.", "Kẻ ghi được vào CSDL cũng không giả danh Thanh tra được.", "Chữ ký sai → không hiện tin."),
-      ("Ứng dụng", "Mã hóa tin trả lời (ECIES tới khóa Thanh tra) và ký bằng khóa riêng ECDSA của hồ sơ; lưu bản gốc vào kho để đọc lại.", "Chỉ người giữ khóa riêng hồ sơ (người tố giác) mới gửi được tin vào hồ sơ.", "—"),
+      ("Ứng dụng", "Mã hóa tin trả lời (ECIES tới khóa Thanh tra) và ký bằng khóa riêng ECDSA của hồ sơ; đồng thời lưu bản gốc vào bảng <code>vault_sent_messages</code> trong kho SQLCipher trên điện thoại để người gửi đọc lại.", "Chỉ người giữ khóa riêng hồ sơ (người tố giác) mới gửi được tin; bản sao chỉ nằm trong kho mã hóa trên máy (bị xóa khi kích hoạt Panic PIN).", "—"),
       ("Máy chủ ẩn danh", "Kiểm chữ ký với khóa công khai đã lưu lúc nộp; từ chối nếu bản mã đã có (gói tin cũ gửi lại).", "So bản mã chứ không so chữ ký (chữ ký ECDSA có thể biến đổi mà vẫn hợp lệ).", "Sai chữ ký → 400; trùng → 409."),
       ("Ban Thanh tra", "Thấy tin mới trong chi tiết hồ sơ trên cổng web.", "Giải mã phía máy chủ nội bộ bằng khóa riêng của Ban Thanh tra.", "—")])
 
@@ -305,13 +305,13 @@ flow("xoa-nhanh", "Xóa nhanh dữ liệu tố giác trên máy",
      [("Nhân viên", "Hồ sơ → ⋮ → Xóa\nnhanh, nhập mã", "6–8 chữ số", "input"),
       ("Ứng dụng", "Kiểm mã khẩn cấp", "PBKDF2-SHA256", "backend"),
       ("Kho khóa\n(Keystore)", "Xóa khóa mở kho\ncủa tài khoản", "crypto-shredding", "focal"),
-      ("Kho SQLCipher", "Xóa tệp kho;\nbản sao vô dụng", "AES-256 · không khóa", "store"),
+      ("Kho SQLCipher", "Ghi đè ngẫu nhiên\nvà xóa tệp kho", "shred · AES-256", "store"),
       ("Ứng dụng", "Gỡ thông báo,\nxóa phiên", "cancelAll · VaultOwner", "backend"),
       ("Ứng dụng", "Về màn đăng nhập,\nkhông để lại dấu", "không toast", "input")],
      [("Nhân viên", "Vào tab Hồ sơ → ⋮ → Xóa nhanh dữ liệu, nhập mã khẩn cấp (mặc định 999999, nên đổi ngay qua ⋮ → Đặt mã khẩn cấp).", "Mỗi tài khoản một mã riêng.", "Mã sai → báo sai, không xóa."),
       ("Ứng dụng", "Băm mã nhập vào bằng PBKDF2-HMAC-SHA256 + salt, so với băm đã lưu.", "Không lưu mã rõ; so sánh thời gian hằng.", "—"),
       ("Kho khóa", "Xóa bản bọc của khóa mở kho (khóa này được bọc bởi khóa AES trong Android Keystore).", "Không còn khóa → kho không thể giải mã, kể cả khi ai đó đã sao chép tệp trước đó.", "—"),
-      ("Kho SQLCipher", "Xóa tệp kho của tài khoản; kho của tài khoản khác trên cùng máy không bị ảnh hưởng.", "Bản sao còn sót (sao lưu, khôi phục tệp) chỉ là dữ liệu ngẫu nhiên.", "—"),
+      ("Kho SQLCipher", "Ghi đè byte ngẫu nhiên (<code>shred</code>) rồi xóa tệp <code>vault_&lt;ownerId&gt;.db</code> cùng <code>-journal/-wal/-shm</code> (cả hồ sơ lẫn tin nhắn đã gửi); kho của tài khoản khác trên cùng máy không bị ảnh hưởng.", "Bản sao còn sót (nếu có) chỉ là dữ liệu ngẫu nhiên không có khóa giải mã.", "—"),
       ("Ứng dụng", "Gỡ mọi thông báo đang hiện, xóa phiên đăng nhập.", "Không còn thông báo gợi ý đã có tố giác.", "—"),
       ("Ứng dụng", "Quay về màn đăng nhập như vừa mở app; không hiện thông báo “đã xóa”.", "Người ép buộc không thấy dấu hiệu vừa có dữ liệu bị xóa.", "—")])
 
@@ -352,6 +352,13 @@ ol.steps li:first-child{border-top:1px solid var(--ink)}
 @media (min-width:1400px){.flow{display:grid;grid-template-columns:minmax(868px,1.25fr) minmax(0,1fr);gap:2.5rem}
 .figure{position:sticky;top:1rem;margin-bottom:0;max-height:calc(100vh - 2rem);overflow:auto}}
 code{font-family:var(--mono);font-size:.85em;background:rgba(37,71,208,.07);padding:0 .25em;border-radius:3px}
+.storage-map{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:1.25rem;margin-bottom:3rem}
+.storage-card{background:#fff;border:1px solid var(--rule);border-radius:8px;padding:1.15rem 1.35rem}
+.storage-card h3{font-size:1.02rem;font-weight:600;margin-bottom:.7rem;display:flex;align-items:center;gap:.5rem}
+.storage-card h3 small{font-family:var(--mono);font-size:.7rem;color:var(--accent);text-transform:uppercase;letter-spacing:.08em}
+.storage-card ul{list-style:none}
+.storage-card li{padding:.48rem 0;border-top:1px solid var(--rule);font-size:.9rem;color:var(--ink)}
+.storage-card li span{display:block;font-size:.82rem;color:var(--muted);margin-top:.15rem}
 footer{color:var(--muted);font-size:.85rem;border-top:1px solid var(--rule);padding-top:1rem}
 @media print{body{padding:0}section{break-inside:avoid-page}.figure{position:static;max-height:none}.figure{border:none}}
 """ % (PAPER, INK, MUTED, ACCENT)
@@ -368,8 +375,35 @@ parts.append('<p class="eyebrow">Swimlane · Cổng Nội Bộ (ATBM)</p>\n<h1>S
              'kỹ thuật an toàn được dùng và điều xảy ra khi có lỗi. Chi tiết kỹ thuật: <code>docs/ky-thuat-atbm.md</code>.</p>\n')
 parts.append('<div class="legend">' + ''.join(
     f'<span><i style="background:{TREAT[k][0]};border-color:{TREAT[k][1]}"></i>{esc(t)}</span>' for k, t in LEGEND) + '</div>\n')
-parts.append('<nav class="toc">' + "".join(
+parts.append('<nav class="toc"><a href="#noi-luu-du-lieu"><span>00</span>Dữ liệu lưu ở đâu? (Client vs Server)</a>' + "".join(
     f'<a href="#{f["slug"]}"><span>{i + 1:02d}</span>{esc(f["title"])}</a>' for i, f in enumerate(FLOWS)) + '</nav>\n')
+parts.append('''<section id="noi-luu-du-lieu">
+<h2><small>00</small>Dữ liệu lưu ở đâu? (Client vs Server)</h2>
+<p>Hệ thống tách rõ dữ liệu giữ trên máy người dùng (Client) và dữ liệu lưu trên máy chủ (Server); phía Server phân tách thành 2 cụm bảng độc lập trong cùng tệp SQLite cùng thư mục tệp mã hóa riêng.</p>
+<div class="storage-map">
+  <div class="storage-card">
+    <h3><small>Client</small>Ứng dụng Android (trên điện thoại)</h3>
+    <ul>
+      <li><strong>RAM (bộ nhớ phiên)</strong><span>Giữ <code>JWT</code>, vai trò, mã nhân viên qua trạng thái phiên — không ghi ra tệp, mất khi đăng xuất hoặc đóng hẳn app.</span></li>
+      <li><strong>Kho <code>SQLCipher</code> (<code>vault_&lt;ownerId&gt;.db</code>)</strong><span>Mã hóa AES-256 ở tầng đĩa, tách riêng từng tài khoản (<code>ownerId = HMAC-SHA256(mã NV)</code>). Lưu bảng <code>vault_cases</code> (<code>case_token</code>, khóa riêng hồ sơ, tiêu đề, trạng thái) và <code>vault_sent_messages</code> (tin nhắn đã gửi để đọc lại). Bị ghi đè + xóa sạch khi dùng Panic PIN.</span></li>
+      <li><strong><code>Android Keystore</code> (phần cứng)</strong><span>Giữ khóa AES-256-GCM bọc mật khẩu kho (<code>atbm_vault_kek</code>) và khóa HMAC tạo <code>ownerId</code> (<code>atbm_vault_owner_hmac</code>).</span></li>
+      <li><strong><code>SharedPreferences</code> (chế độ riêng tư)</strong><span>Lưu khóa kho đã bọc (<code>atbm_vault_key</code>), băm PBKDF2-HMAC-SHA256 120.000 vòng + salt của mã khẩn cấp (<code>atbm_emergency</code>) và URL server ở bản debug (<code>atbm_connection</code>).</span></li>
+      <li><strong>Thư mục tạm (<code>cacheDir</code>)</strong><span>Chứa bản tệp đã tẩy metadata trong lúc gửi lên server; xóa ngay sau khi gửi và dọn lại khi mở app.</span></li>
+    </ul>
+  </div>
+  <div class="storage-card">
+    <h3><small>Server</small>Máy chủ Backend (FastAPI)</h3>
+    <ul>
+      <li><strong>SQLite (<code>backend/app.db</code>, WAL) · Cụm 1 (Định danh)</strong><span>Lưu <code>users</code> (băm bcrypt), <code>blind_sign_quotas</code> (chỉ đếm lượt theo tuần <code>YYYYWW</code>, không timestamp), <code>posts</code>, <code>comments</code>, <code>anonymous_posts</code> (danh tính niêm phong 2 phần), <code>chat_messages</code> (mã hóa DEK/KEK), <code>audit_logs</code>, <code>login_attempts</code>.</span></li>
+      <li><strong>SQLite (<code>backend/app.db</code>, WAL) · Cụm 2 (Ẩn danh)</strong><span>Tách ranh giới hoàn toàn với Cụm 1 (không khóa ngoại, không <code>user_id</code>/<code>IP</code>). Lưu <code>whistle_cases</code> (bản mã ECIES, <code>case_token</code>, <code>case_public_key</code>, chữ ký mù, <code>created_bucket</code> làm tròn giờ), <code>case_evidences</code> (tham chiếu + SHA-256), <code>case_messages</code>.</span></li>
+      <li><strong>Ổ đĩa tệp mã hóa (<code>backend/uploads/</code>)</strong><span><code>evidences/&lt;uuid&gt;.enc</code> (bằng chứng tố giác mã hóa AES-256-GCM + <code>File_Key</code> bọc ECIES) và <code>docs/&lt;uid&gt;.bin</code> (tệp bài viết/chat mã hóa AES-256-GCM). Không phục vụ tĩnh.</span></li>
+      <li><strong>Thư mục khóa (<code>backend/keys/</code>, chmod 700/600)</strong><span>Khóa RSA-2048 ký mù, khóa ECC P-256 Thanh tra, các khóa KEK nội bộ và <code>jwt_secret.key</code>.</span></li>
+      <li><strong>Log hệ thống (<code>backend/logs/app.log</code>)</strong><span>Ghi access log luồng định danh (không IP); bỏ qua access log luồng <code>/api/v1/anonymous/*</code> (chỉ ghi lỗi 5xx đã che <code>case_token</code>).</span></li>
+    </ul>
+  </div>
+</div>
+</section>
+''')
 for i, f in enumerate(FLOWS):
     desc = f'Sơ đồ làn: {f["title"].lower()}, gồm ' + "; ".join(
         s[1].replace("\n", " ") for s in f["steps"]) + "."

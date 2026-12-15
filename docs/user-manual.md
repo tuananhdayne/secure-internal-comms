@@ -4,8 +4,9 @@
 > **Đối tượng:** Nhân viên, Ban Giám đốc, Ban Thanh tra (ứng dụng Android + cổng web) và Quản trị viên (cổng web)
 > **Phiên bản:** v1.2.0
 
-Tài liệu này dành cho người dùng cuối. Chi tiết kỹ thuật và cơ chế bảo mật xem tại
-[`security-whitepaper.md`](security-whitepaper.md), cài đặt và vận hành xem tại
+Tài liệu này dành cho người dùng cuối. Sơ đồ luồng trực quan xem tại
+[`so-do-luong-chuc-nang.html`](so-do-luong-chuc-nang.html), chi tiết kỹ thuật và cơ chế bảo mật xem tại
+[`ky-thuat-atbm.md`](ky-thuat-atbm.md) và [`security-whitepaper.md`](security-whitepaper.md), cài đặt và vận hành xem tại
 [`developer-guide.md`](developer-guide.md) và [`https-setup.md`](https-setup.md).
 
 ---
@@ -130,7 +131,8 @@ Mở tab **Góp ý** ở cuối màn hình. Quy trình gồm 3 bước:
    - Chọn vấn đề: *Tham nhũng tài chính*, *Quấy rối công sở*, *Vi phạm an toàn thông tin*,
      *Gian lận đấu thầu* hoặc *Khác*.
    - Nhập **Tiêu đề ngắn gọn** và **Mô tả chi tiết** (sự việc gì, khi nào, ở đâu, ai liên quan).
-   - Có thể đính kèm **Ảnh/Video**, **Ghi âm** hoặc **Tài liệu** (không bắt buộc).
+   - Có thể đính kèm **Ảnh/Video**, **Ghi âm** hoặc **Tài liệu** (không bắt buộc; tối đa **10 tệp**, mỗi tệp tối đa **50 MB**).
+     Riêng các tệp tài liệu (PDF, Word…) hệ thống không tự xóa thông tin tác giả bên trong, nên hãy kiểm tra kỹ trước khi đính kèm.
 2. **Xem lại** — kiểm tra lại nội dung trước khi gửi; nhấn **Sửa lại** nếu cần.
 3. **Gửi đi** — nhấn **Gửi tố giác**. Ứng dụng đếm ngược khoảng 20–60 giây trước khi gửi (thời điểm
    gửi được làm lệch ngẫu nhiên để bảo vệ danh tính) — giữ nguyên màn hình tới khi xong. Sau khi gửi
@@ -167,8 +169,10 @@ Mở tab **Góp ý** ở cuối màn hình. Quy trình gồm 3 bước:
 - Ngoài ứng dụng, điện thoại chỉ hiện thông báo chung **"Cổng Nội Bộ — Bạn có thông báo mới"**:
   không có mã tố giác, không nhắc tới Ban Thanh tra và **không hiện trên màn hình khóa**, để người khác
   nhìn vào điện thoại cũng không biết bạn đã gửi tố giác.
-- Nhấn vào tố giác để xem lại **nội dung bạn đã gửi**, đọc tin nhắn và gửi thêm thông tin. Tin bạn gửi
-  được lưu (mã hóa) trên chính điện thoại để bạn đọc lại; danh tính của bạn vẫn được giữ kín.
+- Nhấn vào tố giác để xem lại **nội dung bạn đã gửi**, đọc phản hồi của Ban Thanh tra và gửi thêm thông tin.
+  Các tin nhắn **do bạn gửi** cũng được lưu (mã hóa) ngay trong kho SQLCipher trên chính điện thoại để bạn đọc lại
+  được toàn bộ cuộc trao đổi (những tin gửi từ phiên bản cũ chưa có bản lưu trên máy sẽ hiện thông báo thay thế);
+  danh tính của bạn vẫn được giữ kín hoàn toàn trên máy chủ.
 
 > [!IMPORTANT]
 > Tố giác chỉ được lưu trên **chính điện thoại đã gửi**, trong kho riêng của tài khoản đã gửi. Nếu gỡ ứng dụng
@@ -178,10 +182,10 @@ Mở tab **Góp ý** ở cuối màn hình. Quy trình gồm 3 bước:
 Dùng khi bạn cần xóa ngay mọi dấu vết tố giác của mình trên điện thoại (ví dụ: bị ép buộc mở máy).
 1. Trong tab **Hồ sơ** (Tố giác của tôi), nhấn **⋮** ở góc trên → **Xóa nhanh dữ liệu**.
 2. Nhập **mã khẩn cấp**. Mã mặc định là `999999` — **hãy đổi ngay** bằng **⋮** → **Đặt mã khẩn cấp**:
-   nhập mã hiện tại, rồi mã mới 6–8 chữ số mà chỉ bạn biết. Mỗi tài khoản có mã khẩn cấp riêng.
-3. Nhấn **Xóa dữ liệu**. Toàn bộ tố giác của tài khoản bạn trên máy bị xóa vĩnh viễn, ứng dụng quay về
-   màn hình đăng nhập, các thông báo đang hiện cũng được gỡ. Tố giác của tài khoản khác trên cùng máy
-   không bị ảnh hưởng. Thao tác **không thể khôi phục**.
+   nhập mã hiện tại (`999999` nếu chưa từng đổi), rồi nhập mã mới 6–8 chữ số mà chỉ bạn biết. Mỗi tài khoản có mã khẩn cấp riêng.
+3. Nhấn **Xóa dữ liệu**. Toàn bộ hồ sơ tố giác và lịch sử tin nhắn đã gửi lưu trong kho của tài khoản bạn trên máy
+   bị ghi đè và xóa vĩnh viễn, ứng dụng quay về màn hình đăng nhập, các thông báo đang hiện cũng được gỡ.
+   Tố giác của tài khoản khác trên cùng máy không bị ảnh hưởng. Thao tác **không thể khôi phục**.
 
 > [!NOTE]
 > Hồ sơ trên máy chủ **vẫn còn** để Ban Thanh tra xử lý; chỉ dấu vết trên điện thoại bị xóa.
@@ -207,8 +211,10 @@ Mở trình duyệt tới địa chỉ cổng quản trị do bộ phận kỹ t
 - **Thời gian gửi** được làm tròn theo giờ để bảo vệ người gửi.
 - Nhấn **Xem & xử lý** để mở hồ sơ:
   - **Nội dung tố giác**: tiêu đề và mô tả chi tiết.
-  - **Bằng chứng đính kèm**: xem trực tiếp ảnh/video/ghi âm hoặc nhấn **Tải**.
-  - **Trạng thái xử lý**: chọn trạng thái mới rồi nhấn **Cập nhật** — người gửi sẽ nhận thông báo.
+  - **Bằng chứng đính kèm**: xem trực tiếp video/ghi âm, nhấn vào **ảnh bằng chứng** để phóng to ngay trong khung xem
+    (đóng bằng nút **`X`**, phím **`Esc`** hoặc bấm ra vùng nền tối bên ngoài), hoặc nhấn **Tải** / **Tải xuống**.
+  - **Trạng thái xử lý**: chọn trạng thái mới (*Chờ thụ lý*, *Đang điều tra*, *Đã xử lý xong*, *Không chấp nhận*)
+    rồi nhấn **Cập nhật** — người gửi sẽ nhận thông báo.
   - **Trao đổi với người gửi**: nhập phản hồi hoặc đề nghị bổ sung thông tin rồi nhấn **Gửi**.
     Chỉ người gửi hồ sơ đó đọc được tin nhắn; tin trả lời hiện là **"Người gửi (ẩn danh)"**.
 - Mọi thao tác xem hồ sơ, đổi trạng thái, phản hồi đều được ghi vào nhật ký để Ban Giám đốc giám sát.

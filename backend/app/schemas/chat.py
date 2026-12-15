@@ -31,6 +31,9 @@ class ConversationResponse(BaseModel):
     name: str
     is_owner: bool
     members: List[DirectoryUser]
+    unread_count: int = 0
+    last_message_at: Optional[datetime] = None
+    last_message_preview: Optional[str] = None
 
 
 class ChatMessageCreate(BaseModel):
@@ -61,3 +64,7 @@ class ReportedMessageResponse(BaseModel):
     report_reasons: List[str]
     approved_roles: List[str]
     revealed_sender: Optional[DirectoryUser] = None
+
+
+class UnreadCount(BaseModel):
+    count: int

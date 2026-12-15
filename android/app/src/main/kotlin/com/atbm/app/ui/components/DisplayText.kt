@@ -35,6 +35,32 @@ object DisplayText {
     }
 
     /** Thời gian từ server (UTC, dạng ISO / "yyyy-MM-dd HH:mm:ss") -> "dd/MM/yyyy HH:mm" giờ máy. */
+    /** Giờ ngắn cho danh sách: hôm nay → "HH:mm", ngày khác → "dd/MM". */
+    fun serverShortTime(raw: String?): String {
+        val full = serverDateTime(raw)  // "dd/MM/yyyy HH:mm"
+        if (full.length < 16) return full
+        val today = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(java.util.Date())
+        return if (full.startsWith(today)) full.substring(11) else full.substring(0, 5)
+    }
+
+    /** Thời điểm (ms, UTC) của chuỗi giờ máy chủ; null nếu không đọc được. */
+    fun serverEpochMillis(raw: String?): Long? {
+        if (raw.isNullOrBlank()) return null
+        val cleaned = raw.replace('T', ' ').substringBefore('.').substringBefore('+').removeSuffix("Z").take(19)
+        return try {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+                .parse(cleaned)?.time
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun fileSize(bytes: Long): String = when {
+        bytes >= 1024L * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1024.0 / 1024.0)
+        bytes >= 1024 -> "${bytes / 1024} KB"
+        else -> "$bytes B"
+    }
+
     fun serverDateTime(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         val cleaned = raw.replace('T', ' ').substringBefore('.').substringBefore('+').removeSuffix("Z").take(19)

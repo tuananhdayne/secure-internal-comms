@@ -32,6 +32,8 @@ class ConversationMember(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     conversation_id: Mapped[int] = mapped_column(Integer, ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    # Tin có id lớn hơn mốc này là "chưa đọc" với thành viên (đếm số tin mới trên danh sách trò chuyện).
+    last_read_message_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     user: Mapped[User] = relationship()
 

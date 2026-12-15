@@ -23,6 +23,9 @@ import com.atbm.app.ui.components.AppMessageHost
 import com.atbm.app.data.api.ConversationItem
 import com.atbm.app.ui.screens.ChangePasswordScreen
 import com.atbm.app.ui.screens.ChatListScreen
+import com.atbm.app.ui.screens.MainNavigationBar
+import com.atbm.app.ui.screens.MainTabId
+import com.atbm.app.data.api.NetworkClient
 import com.atbm.app.ui.screens.ChatScreen
 import com.atbm.app.ui.screens.LoginScreen
 import com.atbm.app.ui.screens.ModerationScreen
@@ -158,6 +161,53 @@ fun AppNavigationRoot() {
     // Kho tố giác gắn với tài khoản đang đăng nhập (cả khi phiên được khôi phục sau khi app bị đóng nền)
     com.atbm.app.data.db.VaultOwner.set(userEmpCode)
 
+    // Số tin nhắn chưa đọc (huy hiệu tab Trò chuyện), cập nhật mỗi 10 giây khi đã đăng nhập.
+    var unreadChat by remember { mutableIntStateOf(0) }
+    LaunchedEffect(userToken) {
+        unreadChat = 0
+        while (userToken.isNotEmpty()) {
+            try {
+                NetworkClient.chatApi.getUnreadCount("Bearer $userToken").body()?.let { unreadChat = it.count }
+            } catch (_: Exception) {}
+            kotlinx.coroutines.delay(10_000L)
+        }
+    }
+    // Chấm báo "Hồ sơ có cập nhật": đọc từ kho cục bộ (không gọi mạng), làm mới khi đổi màn hình.
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    var vaultUpdates by remember { mutableIntStateOf(0) }
+    LaunchedEffect(currentScreen, userEmpCode) {
+        vaultUpdates = if (userEmpCode.isEmpty()) 0 else try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.atbm.app.data.db.SecureVaultDatabase(appContext).getUnreadCount()
+            }
+        } catch (_: Exception) { 0 }
+    }
+    val toFeed = { currentScreen = Screen.Newsfeed(userToken, userRole, userEmpCode) }
+    val mainBar: @Composable (MainTabId) -> Unit = { tab ->
+        MainNavigationBar(
+            current = tab,
+            unreadChat = unreadChat,
+            vaultHasUpdate = vaultUpdates > 0,
+            onFeed = { if (tab != MainTabId.FEED) toFeed() },
+            onChat = { if (tab != MainTabId.CHAT) currentScreen = Screen.ChatList },
+            onReport = { if (tab != MainTabId.REPORT) currentScreen = Screen.Whistleblower(userToken) },
+            onVault = { if (tab != MainTabId.VAULT) currentScreen = Screen.Vault },
+        )
+    }
+
+    // Nút Back của hệ thống: về màn hình cha thay vì thoát app (trước đây Back trong khung chat
+    // đóng luôn ứng dụng). Màn hình con tự khai báo BackHandler riêng (vd. đang gửi tố giác) được ưu tiên.
+    val parentScreen: Screen? = when (val s = currentScreen) {
+        is Screen.Chat, is Screen.Moderation -> Screen.ChatList
+        is Screen.ChatList, is Screen.Whistleblower -> Screen.Newsfeed(userToken, userRole, userEmpCode)
+        is Screen.Vault -> if (userToken.isNotEmpty()) Screen.Newsfeed(userToken, userRole, userEmpCode) else Screen.Login
+        is Screen.ChangePassword -> if (s.forced) null else Screen.Newsfeed(userToken, userRole, userEmpCode)
+        is Screen.Login, is Screen.Newsfeed -> null
+    }
+    androidx.activity.compose.BackHandler(enabled = parentScreen != null) {
+        parentScreen?.let { currentScreen = it }
+    }
+
     when (val s = currentScreen) {
         is Screen.Login -> {
             LoginScreen(
@@ -190,6 +240,8 @@ fun AppNavigationRoot() {
                 onChangePassword = {
                     currentScreen = Screen.ChangePassword(forced = false)
                 },
+                onVaultUpdates = { vaultUpdates = it },
+                bottomBar = { mainBar(MainTabId.FEED) },
                 onLogout = {
                     com.atbm.app.data.db.VaultOwner.clear()
                     userToken = ""
@@ -208,7 +260,8 @@ fun AppNavigationRoot() {
                 },
                 onSubmissionSuccess = { _ ->
                     currentScreen = Screen.Vault
-                }
+                },
+                bottomBar = { mainBar(MainTabId.REPORT) }
             )
         }
 
@@ -240,7 +293,8 @@ fun AppNavigationRoot() {
                 role = userRole,
                 onOpenConversation = { currentScreen = Screen.Chat(it) },
                 onOpenModeration = { currentScreen = Screen.Moderation },
-                onNavigateBack = { currentScreen = Screen.Newsfeed(userToken, userRole, userEmpCode) }
+                onNavigateBack = { currentScreen = Screen.Newsfeed(userToken, userRole, userEmpCode) },
+                bottomBar = { mainBar(MainTabId.CHAT) }
             )
         }
 
@@ -270,6 +324,8 @@ fun AppNavigationRoot() {
                         currentScreen = Screen.Login
                     }
                 },
+                bottomBar = { if (userToken.isNotEmpty()) mainBar(MainTabId.VAULT) },
+                showBack = userToken.isEmpty(),
                 onPanicWiped = {
                     // Khi kích hoạt Panic PIN: Xóa sạch phiên và chuyển về màn hình đăng nhập
                     com.atbm.app.data.db.VaultOwner.clear()

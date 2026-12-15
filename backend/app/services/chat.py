@@ -2,9 +2,11 @@
 
 import logging
 import uuid
-from typing import List
+from datetime import datetime
+from typing import Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
+from sqlalchemy import and_, case, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, object_session
 
@@ -38,7 +40,10 @@ def _directory_user(user: User) -> DirectoryUser:
     )
 
 
-def _conversation_response(conversation: Conversation, viewer: User) -> ConversationResponse:
+def _conversation_response(
+    conversation: Conversation, viewer: User, unread_count: int = 0,
+    last_message_at: Optional[datetime] = None, last_message_preview: Optional[str] = None,
+) -> ConversationResponse:
     name = conversation.name or ""
     if conversation.type == "DIRECT":
         name = next(m.user.full_name for m in conversation.members if m.user_id != viewer.id)
@@ -48,6 +53,9 @@ def _conversation_response(conversation: Conversation, viewer: User) -> Conversa
         name=name,
         is_owner=conversation.created_by == viewer.id,
         members=[_directory_user(m.user) for m in conversation.members],
+        unread_count=unread_count,
+        last_message_at=last_message_at,
+        last_message_preview=last_message_preview,
     )
 
 
@@ -129,16 +137,90 @@ def list_directory(db: Session, viewer: User) -> List[DirectoryUser]:
     return [_directory_user(u) for u in users]
 
 
+def _activity(db: Session, viewer: User) -> Dict[int, Tuple[int, Optional[datetime]]]:
+    """Mỗi cuộc trò chuyện của `viewer`: (số tin chưa đọc do người khác gửi, thời điểm tin mới nhất).
+
+    Tin ẩn danh không có `sender_id` nên luôn được đếm; tin ẩn danh của chính mình đã được
+    đánh dấu đã đọc lúc gửi (xem `_mark_read`), nên không đếm và cũng không lộ người gửi.
+    """
+    is_unread = and_(
+        ChatMessage.id > ConversationMember.last_read_message_id,
+        func.coalesce(ChatMessage.sender_id, 0) != viewer.id,
+    )
+    unread = func.sum(case((is_unread, 1), else_=0))
+    rows = (
+        db.query(ChatMessage.conversation_id, unread, func.max(ChatMessage.created_at))
+        .join(ConversationMember, and_(
+            ConversationMember.conversation_id == ChatMessage.conversation_id,
+            ConversationMember.user_id == viewer.id,
+        ))
+        .group_by(ChatMessage.conversation_id)
+        .all()
+    )
+    return {cid: (int(count or 0), last) for cid, count, last in rows}
+
+
+def _mark_read(db: Session, conversation_id: int, user_id: int, message_id: int) -> None:
+    """Dời mốc đã đọc lên `message_id` (không bao giờ lùi lại)."""
+    db.query(ConversationMember).filter(
+        ConversationMember.conversation_id == conversation_id,
+        ConversationMember.user_id == user_id,
+        ConversationMember.last_read_message_id < message_id,
+    ).update({ConversationMember.last_read_message_id: message_id}, synchronize_session=False)
+
+
+PREVIEW_LENGTH = 80
+
+
+def _preview(message: ChatMessage, viewer: User) -> str:
+    """Một dòng xem trước tin cuối: "Bạn: …", "Ẩn danh: …" hoặc "<tên>: …"."""
+    if message.is_anonymous:
+        who = ANONYMOUS_NAME
+    elif message.sender_id == viewer.id:
+        who = "Bạn"
+    else:
+        who = message.sender.full_name.split()[-1]
+    text = HIDDEN_CONTENT if message.is_hidden else " ".join(_plain_content(message).split())
+    if len(text) > PREVIEW_LENGTH:
+        text = text[:PREVIEW_LENGTH - 1].rstrip() + "…"
+    return f"{who}: {text}"
+
+
+def _last_messages(db: Session, conversation_ids: List[int]) -> Dict[int, ChatMessage]:
+    if not conversation_ids:
+        return {}
+    latest_ids = (
+        db.query(func.max(ChatMessage.id))
+        .filter(ChatMessage.conversation_id.in_(conversation_ids))
+        .group_by(ChatMessage.conversation_id)
+    )
+    messages = db.query(ChatMessage).filter(ChatMessage.id.in_(latest_ids)).all()
+    return {m.conversation_id: m for m in messages}
+
+
 def list_conversations(db: Session, viewer: User) -> List[ConversationResponse]:
     conversations = (
         db.query(Conversation)
         .join(ConversationMember)
         .filter(ConversationMember.user_id == viewer.id)
         .options(joinedload(Conversation.members).joinedload(ConversationMember.user))
-        .order_by(Conversation.id.desc())
         .all()
     )
-    return [_conversation_response(c, viewer) for c in conversations]
+    activity = _activity(db, viewer)
+    # Cuộc trò chuyện có tin mới nhất lên đầu; chưa có tin thì xếp theo thời điểm tạo.
+    conversations.sort(key=lambda c: activity.get(c.id, (0, None))[1] or c.created_at, reverse=True)
+    last = _last_messages(db, [c.id for c in conversations])
+    return [
+        _conversation_response(
+            c, viewer, *activity.get(c.id, (0, None)),
+            last_message_preview=_preview(last[c.id], viewer) if c.id in last else None,
+        )
+        for c in conversations
+    ]
+
+
+def unread_total(db: Session, viewer: User) -> int:
+    return sum(count for count, _ in _activity(db, viewer).values())
 
 
 def create_conversation(db: Session, creator: User, request: ConversationCreate) -> ConversationResponse:
@@ -176,7 +258,9 @@ def add_members(db: Session, actor: User, conversation_id: int, member_ids: List
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Chỉ thêm được thành viên vào nhóm.")
     new_ids = set(member_ids) - {m.user_id for m in conversation.members}
     _require_active_users(db, new_ids)
-    conversation.members.extend(ConversationMember(user_id=uid) for uid in new_ids)
+    # Người mới vào không bị báo cả lịch sử nhóm là "tin mới".
+    latest = db.query(func.max(ChatMessage.id)).filter(ChatMessage.conversation_id == conversation.id).scalar() or 0
+    conversation.members.extend(ConversationMember(user_id=uid, last_read_message_id=latest) for uid in new_ids)
     db.commit()
     db.refresh(conversation)
     logger.info("Members added conversation_id=%s count=%s", conversation.id, len(new_ids))
@@ -221,6 +305,9 @@ def list_messages(db: Session, viewer: User, conversation_id: int, after_id: int
     _require_membership(db, conversation_id, viewer)
     query = db.query(ChatMessage).filter(ChatMessage.conversation_id == conversation_id, ChatMessage.id > after_id)
     newest_first = query.order_by(ChatMessage.id.desc()).limit(MESSAGE_PAGE_SIZE).all()
+    if newest_first:
+        _mark_read(db, conversation_id, viewer.id, newest_first[0].id)
+        db.commit()
     logger.debug("Messages read conversation_id=%s after_id=%s count=%s", conversation_id, after_id, len(newest_first))
     return [_message_response(m, viewer) for m in reversed(newest_first)]
 
@@ -256,6 +343,8 @@ def send_message(db: Session, sender: User, conversation_id: int, request: ChatM
     else:
         message.sender_id = sender.id
     db.add(message)
+    db.flush()
+    _mark_read(db, conversation.id, sender.id, message.id)
     db.commit()
     db.refresh(message)
     # Không ghi người gửi vào log đối với tin ẩn danh.
@@ -335,6 +424,7 @@ def send_file(db: Session, sender: User, conversation_id: int, filename: str, co
     db.add(message)
     db.flush()
     attachment_service.add_to_message(db, message, name, content)
+    _mark_read(db, conversation.id, sender.id, message.id)
     db.commit()
     db.refresh(message)
     return _message_response(message, sender)

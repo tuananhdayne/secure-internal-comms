@@ -20,8 +20,13 @@ data class ConversationItem(
     @SerializedName("type") val type: String,
     @SerializedName("name") val name: String,
     @SerializedName("is_owner") val isOwner: Boolean,
-    @SerializedName("members") val members: List<DirectoryUser>
+    @SerializedName("members") val members: List<DirectoryUser>,
+    @SerializedName("unread_count") val unreadCount: Int = 0,
+    @SerializedName("last_message_at") val lastMessageAt: String? = null,
+    @SerializedName("last_message_preview") val lastMessagePreview: String? = null
 )
+
+data class UnreadCountResponse(@SerializedName("count") val count: Int)
 
 data class CreateConversationRequest(
     @SerializedName("type") val type: String,
@@ -67,6 +72,9 @@ interface ChatApi {
 
     @GET("api/v1/chat/users")
     suspend fun getUsers(@Header("Authorization") bearerToken: String): Response<List<DirectoryUser>>
+
+    @GET("api/v1/chat/unread-count")
+    suspend fun getUnreadCount(@Header("Authorization") bearerToken: String): Response<UnreadCountResponse>
 
     @GET("api/v1/chat/conversations")
     suspend fun getConversations(@Header("Authorization") bearerToken: String): Response<List<ConversationItem>>

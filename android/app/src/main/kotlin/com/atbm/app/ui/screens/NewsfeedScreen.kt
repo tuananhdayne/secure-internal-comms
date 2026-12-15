@@ -37,10 +37,13 @@ import com.atbm.app.ui.components.fileName
 import com.atbm.app.ui.components.readUploadPart
 import com.atbm.app.ui.components.rememberAttachmentSaver
 import com.atbm.app.ui.theme.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Vai trò được API cho phép ghim bài. */
 private val PIN_ROLES = setOf("BOARD_DIRECTOR", "SYSTEM_ADMIN")
+
+private const val CHAT_UNREAD_REFRESH_MS = 10_000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -241,6 +244,17 @@ fun NewsfeedScreen(
         } catch (_: Exception) {}
     }
 
+    // Số tin nhắn chưa đọc trên tab "Trò chuyện" (cập nhật định kỳ khi đang ở Bảng tin).
+    var unreadChatCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            try {
+                NetworkClient.chatApi.getUnreadCount(bearer).body()?.let { unreadChatCount = it.count }
+            } catch (_: Exception) {}
+            delay(CHAT_UNREAD_REFRESH_MS)
+        }
+    }
+
     DynamicWatermarkBox(
         employeeCode = employeeCode,
         fullName = "Nhân viên $employeeCode"
@@ -265,7 +279,7 @@ fun NewsfeedScreen(
             bottomBar = {
                 NavigationBar(containerColor = CardDark) {
                     MainTab("📰", "Bảng tin", selected = true, onClick = { scope.launch { loadPosts() } })
-                    MainTab("💬", "Trò chuyện", selected = false, onClick = onNavigateToChat)
+                    MainTab("💬", "Trò chuyện", selected = false, onClick = onNavigateToChat, badge = unreadChatCount)
                     MainTab("🛡️", "Góp ý", selected = false, onClick = onNavigateToWhistleblower)
                     val vaultLabel = if (unreadVaultCount > 0) "Hồ sơ ($unreadVaultCount)" else "Hồ sơ"
                     MainTab("🗄️", vaultLabel, selected = false, onClick = onNavigateToVault)
@@ -328,11 +342,15 @@ fun NewsfeedScreen(
 }
 
 @Composable
-private fun RowScope.MainTab(icon: String, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun RowScope.MainTab(icon: String, label: String, selected: Boolean, onClick: () -> Unit, badge: Int = 0) {
     NavigationBarItem(
         selected = selected,
         onClick = onClick,
-        icon = { Text(icon, fontSize = 18.sp) },
+        icon = {
+            BadgedBox(badge = {
+                if (badge > 0) Badge(containerColor = AccentRed) { Text(if (badge > 99) "99+" else "$badge") }
+            }) { Text(icon, fontSize = 18.sp) }
+        },
         label = { Text(label, fontSize = 11.sp) }
     )
 }

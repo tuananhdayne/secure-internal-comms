@@ -35,6 +35,14 @@ object DisplayText {
     }
 
     /** Thời gian từ server (UTC, dạng ISO / "yyyy-MM-dd HH:mm:ss") -> "dd/MM/yyyy HH:mm" giờ máy. */
+    /** Giờ ngắn cho danh sách: hôm nay → "HH:mm", ngày khác → "dd/MM". */
+    fun serverShortTime(raw: String?): String {
+        val full = serverDateTime(raw)  // "dd/MM/yyyy HH:mm"
+        if (full.length < 16) return full
+        val today = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(java.util.Date())
+        return if (full.startsWith(today)) full.substring(11) else full.substring(0, 5)
+    }
+
     fun serverDateTime(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         val cleaned = raw.replace('T', ' ').substringBefore('.').substringBefore('+').removeSuffix("Z").take(19)

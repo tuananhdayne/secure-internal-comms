@@ -175,3 +175,56 @@ def test_tampered_ciphertext_is_rejected(users):
     )
     with pytest.raises(InvalidTag):
         chat_vault.open_message(1, "a" * 32, tampered)
+
+
+def _conversation(users, name, conversation_id):
+    listing = client.get("/api/v1/chat/conversations", headers=users[name]["headers"]).json()
+    return next(c for c in listing if c["id"] == conversation_id)
+
+
+def _unread_total(users, name):
+    return client.get("/api/v1/chat/unread-count", headers=users[name]["headers"]).json()["count"]
+
+
+def test_unread_count_tracks_new_messages_until_opened(users, group):
+    _send(users, group, "alice", "mot")
+    _send(users, group, "alice", "hai")
+
+    assert _conversation(users, "bob", group)["unread_count"] == 2
+    assert _unread_total(users, "bob") == 2
+    # Tin của chính mình không tính là tin mới.
+    assert _conversation(users, "alice", group)["unread_count"] == 0
+
+    client.get(f"/api/v1/chat/conversations/{group}/messages", headers=users["bob"]["headers"])
+    assert _conversation(users, "bob", group)["unread_count"] == 0
+    assert _unread_total(users, "bob") == 0
+
+
+def test_own_anonymous_message_is_not_unread_for_sender(users, group):
+    _send(users, group, "alice", "an danh", anonymous=True)
+    assert _conversation(users, "alice", group)["unread_count"] == 0
+    assert _conversation(users, "bob", group)["unread_count"] == 1
+
+
+def test_new_member_does_not_get_old_history_as_unread(users, group):
+    _send(users, group, "alice", "cu")
+    client.post(
+        f"/api/v1/chat/conversations/{group}/members",
+        headers=users["alice"]["headers"],
+        json={"member_ids": [users["director"]["id"]]},
+    )
+    assert _conversation(users, "director", group)["unread_count"] == 0
+    _send(users, group, "bob", "moi")
+    assert _conversation(users, "director", group)["unread_count"] == 1
+
+
+def test_conversations_sorted_by_latest_message(users, group):
+    direct = client.post(
+        "/api/v1/chat/conversations",
+        headers=users["alice"]["headers"],
+        json={"type": "DIRECT", "member_ids": [users["bob"]["id"]]},
+    ).json()["id"]
+    _send(users, direct, "alice", "rieng")
+    _send(users, group, "alice", "nhom")
+    ids = [c["id"] for c in client.get("/api/v1/chat/conversations", headers=users["bob"]["headers"]).json()]
+    assert ids.index(group) < ids.index(direct)

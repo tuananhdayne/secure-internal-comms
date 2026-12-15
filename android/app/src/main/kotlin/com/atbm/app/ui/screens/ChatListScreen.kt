@@ -17,7 +17,11 @@ import com.atbm.app.data.api.DirectoryUser
 import com.atbm.app.data.api.NetworkClient
 import com.atbm.app.ui.components.AppMessages
 import com.atbm.app.ui.theme.*
+import com.atbm.app.ui.components.DisplayText
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val CHAT_LIST_REFRESH_MS = 5000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,12 +41,20 @@ fun ChatListScreen(
 
     LaunchedEffect(Unit) {
         try {
-            val response = NetworkClient.chatApi.getConversations(bearer)
-            if (response.isSuccessful) conversations = response.body().orEmpty()
-            else errorMessage = "Không tải được danh sách (HTTP ${response.code()})"
             users = NetworkClient.chatApi.getUsers(bearer).body().orEmpty()
-        } catch (e: Exception) {
-            errorMessage = "Lỗi kết nối: ${e.localizedMessage}"
+        } catch (_: Exception) {}
+        // Tải lại định kỳ để thấy tin mới (số tin chưa đọc, thứ tự theo tin mới nhất).
+        while (true) {
+            try {
+                val response = NetworkClient.chatApi.getConversations(bearer)
+                if (response.isSuccessful) {
+                    conversations = response.body().orEmpty()
+                    errorMessage = null
+                } else errorMessage = "Không tải được danh sách (HTTP ${response.code()})"
+            } catch (e: Exception) {
+                errorMessage = "Lỗi kết nối: ${e.localizedMessage}"
+            }
+            delay(CHAT_LIST_REFRESH_MS)
         }
     }
 
@@ -72,15 +84,38 @@ fun ChatListScreen(
                     modifier = Modifier.fillMaxWidth().clickable { onOpenConversation(conversation) },
                     colors = CardDefaults.cardColors(containerColor = CardDark)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(conversation.name, color = TextPrimary, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (conversation.type == "GROUP") "Nhóm • ${conversation.members.size} thành viên"
-                            else "Trò chuyện riêng • " + conversation.members
-                                .firstOrNull { it.fullName == conversation.name }?.department.orEmpty(),
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
+                    val hasUnread = conversation.unreadCount > 0
+                    Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                conversation.name,
+                                color = TextPrimary,
+                                fontWeight = if (hasUnread) FontWeight.ExtraBold else FontWeight.Bold
+                            )
+                            Text(
+                                if (hasUnread) "${conversation.unreadCount} tin nhắn mới"
+                                else if (conversation.type == "GROUP") "Nhóm • ${conversation.members.size} thành viên"
+                                else "Trò chuyện riêng • " + conversation.members
+                                    .firstOrNull { it.fullName == conversation.name }?.department.orEmpty(),
+                                color = if (hasUnread) AccentBlue else TextSecondary,
+                                fontWeight = if (hasUnread) FontWeight.SemiBold else FontWeight.Normal,
+                                fontSize = 12.sp
+                            )
+                        }
+                        conversation.lastMessageAt?.let {
+                            Text(
+                                DisplayText.serverShortTime(it),
+                                color = if (hasUnread) AccentBlue else TextSecondary,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
+                        if (hasUnread) {
+                            Badge(
+                                containerColor = AccentRed,
+                                modifier = Modifier.padding(start = 8.dp)
+                            ) { Text(if (conversation.unreadCount > 99) "99+" else "${conversation.unreadCount}") }
+                        }
                     }
                 }
             }

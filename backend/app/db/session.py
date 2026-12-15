@@ -52,6 +52,7 @@ _ADDED_COLUMNS = (
     ("users", "must_change_password", "BOOLEAN NOT NULL DEFAULT 0"),
     ("users", "token_version", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "temp_password_expires_at", "DATETIME"),
+    ("conversation_members", "last_read_message_id", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 
@@ -63,3 +64,9 @@ def ensure_schema(bind: Engine = engine) -> None:
         for table, column, ddl in _ADDED_COLUMNS:
             if table in tables and column not in {c["name"] for c in insp.get_columns(table)}:
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+                if (table, column) == ("conversation_members", "last_read_message_id"):
+                    # CSDL cũ: coi mọi tin đã có là đã đọc, tránh báo cả lịch sử là "tin mới".
+                    conn.execute(text(
+                        "UPDATE conversation_members SET last_read_message_id = COALESCE((SELECT MAX(id) "
+                        "FROM chat_messages WHERE chat_messages.conversation_id = conversation_members.conversation_id), 0)"
+                    ))

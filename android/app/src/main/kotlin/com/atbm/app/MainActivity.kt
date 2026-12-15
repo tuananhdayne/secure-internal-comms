@@ -158,6 +158,19 @@ fun AppNavigationRoot() {
     // Kho tố giác gắn với tài khoản đang đăng nhập (cả khi phiên được khôi phục sau khi app bị đóng nền)
     com.atbm.app.data.db.VaultOwner.set(userEmpCode)
 
+    // Nút Back của hệ thống: về màn hình cha thay vì thoát app (trước đây Back trong khung chat
+    // đóng luôn ứng dụng). Màn hình con tự khai báo BackHandler riêng (vd. đang gửi tố giác) được ưu tiên.
+    val parentScreen: Screen? = when (val s = currentScreen) {
+        is Screen.Chat, is Screen.Moderation -> Screen.ChatList
+        is Screen.ChatList, is Screen.Whistleblower -> Screen.Newsfeed(userToken, userRole, userEmpCode)
+        is Screen.Vault -> if (userToken.isNotEmpty()) Screen.Newsfeed(userToken, userRole, userEmpCode) else Screen.Login
+        is Screen.ChangePassword -> if (s.forced) null else Screen.Newsfeed(userToken, userRole, userEmpCode)
+        is Screen.Login, is Screen.Newsfeed -> null
+    }
+    androidx.activity.compose.BackHandler(enabled = parentScreen != null) {
+        parentScreen?.let { currentScreen = it }
+    }
+
     when (val s = currentScreen) {
         is Screen.Login -> {
             LoginScreen(

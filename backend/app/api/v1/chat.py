@@ -11,7 +11,7 @@ from app.db.session import get_db
 from app.models.identified import User
 from app.schemas.chat import (
     ChatMessageCreate, ChatMessageResponse, ConversationCreate, ConversationResponse,
-    DirectoryUser, MembersAdd, ReasonRequest, ReportedMessageResponse
+    DirectoryUser, MembersAdd, ReasonRequest, ReportedMessageResponse, UnreadCount
 )
 from app.services import attachments as attachment_service
 from app.services import chat as chat_service
@@ -33,6 +33,14 @@ def list_conversations(
     db: Session = Depends(get_db),
 ) -> List[ConversationResponse]:
     return chat_service.list_conversations(db, current_user)
+
+
+@router.get("/unread-count", response_model=UnreadCount)
+def unread_count(
+    current_user: User = Depends(require_permission(Perm.CHAT)),
+    db: Session = Depends(get_db),
+) -> UnreadCount:
+    return UnreadCount(count=chat_service.unread_total(db, current_user))
 
 
 @router.post("/conversations", response_model=ConversationResponse, status_code=status.HTTP_201_CREATED)

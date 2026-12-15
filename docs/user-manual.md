@@ -62,14 +62,16 @@ Hệ thống có 4 vai trò. Bảng dưới đây khớp với bảng phân quy�
 ## 1. DÀNH CHO NHÂN VIÊN (ỨNG DỤNG ANDROID)
 
 Ứng dụng có 4 tab ở cuối màn hình: **Bảng tin**, **Trò chuyện**, **Góp ý** (gửi tố giác) và **Hồ sơ**
-(tố giác của tôi). Ban Giám đốc và Ban Thanh tra dùng cùng ứng dụng này, có thêm vài chức năng (mục 2, 3).
+(tố giác của tôi); bấm vào tab để chuyển thẳng giữa các mục. Tab **Trò chuyện** có số đỏ khi có tin nhắn
+chưa đọc; tab **Hồ sơ** có chấm đỏ khi tố giác của bạn có phản hồi mới. Ban Giám đốc và Ban Thanh tra dùng cùng ứng dụng này, có thêm vài chức năng (mục 2, 3).
 
 ### 1.1. Đăng nhập & đổi mật khẩu
 1. Mở ứng dụng **Cổng Nội Bộ**.
 2. Nhập **Mã nhân viên** và **Mật khẩu** do công ty cấp, nhấn **Đăng nhập**.
 3. **Lần đầu đăng nhập** bằng mật khẩu khởi tạo, ứng dụng bắt buộc đổi mật khẩu trước khi dùng tiếp.
    Nhấn **Hủy** sẽ đăng xuất.
-4. Đổi mật khẩu bất cứ lúc nào bằng nút **Mật khẩu** ở góc trên tab Bảng tin. Mật khẩu mới phải có ít nhất
+4. Đổi mật khẩu bất cứ lúc nào: chạm vào **ảnh đại diện** ở góc trên tab Bảng tin → **Đổi mật khẩu**
+   (cũng tại đây để **Đăng xuất**). Mật khẩu mới phải có ít nhất
    8 ký tự, có cả chữ và số, không chứa mã nhân viên và khác mật khẩu cũ.
    Sau khi đổi, mọi phiên đăng nhập khác của tài khoản (máy khác, trình duyệt khác) bị đăng xuất ngay.
 5. Quên mật khẩu hoặc tài khoản bị khóa: liên hệ bộ phận Nhân sự / Quản trị viên.
@@ -85,16 +87,17 @@ Hệ thống có 4 vai trò. Bảng dưới đây khớp với bảng phân quy�
 **Đọc bài**
 - Hiển thị thông báo, chính sách và tin tức của công ty; bài quan trọng có nhãn **Đã ghim**.
 - Bạn chỉ thấy bài gửi cho **toàn công ty** và bài gửi cho **phòng ban của bạn**.
-- Nhấn vào bài viết để đọc toàn bộ, tải tệp đính kèm và gửi bình luận.
+- Bài dài được thu gọn, nhấn **Xem thêm** để đọc hết. Nhấn vào thẻ tệp để tải về.
+- Mỗi bài hiện 2 bình luận mới nhất (**Xem tất cả** để xem hết); nhấn **Bình luận** để viết bình luận.
 - Bài có nút **Tôi đã đọc**: nhấn để xác nhận bạn đã đọc thông báo quan trọng (hệ thống chỉ lưu ngày, không lưu giờ).
 - Màn hình bảng tin có chữ chìm mờ ghi mã của bạn và thời gian xem — giúp phát hiện nếu tài liệu
   bị chụp lại bằng thiết bị khác.
 
-**Đăng bài** (ô soạn bài ở đầu tab Bảng tin)
-1. Nhập **Tiêu đề bài viết** và nội dung.
-2. **Gửi tới:** để trống = toàn công ty, hoặc chọn phòng ban của bạn.
-3. **Đính kèm tệp** (không bắt buộc): PDF, ảnh, tài liệu Office hoặc TXT, tối đa 10 MB mỗi tệp.
-4. Nhấn **Đăng bài**. Bài do bạn đăng có thể xóa; nút **Ai đã đọc?** cho biết ai đã xác nhận đọc.
+**Đăng bài** (nhấn dòng *"Chia sẻ thông báo hoặc ý kiến…"* ở đầu tab Bảng tin)
+1. Nhập **Tiêu đề** và nội dung.
+2. **Người nhận:** không chọn = toàn công ty, hoặc chọn phòng ban của bạn.
+3. **Đính kèm** (không bắt buộc): PDF, ảnh, tài liệu Office hoặc TXT, tối đa 10 MB mỗi tệp, tối đa 5 tệp.
+4. Nhấn **Đăng bài**. Bài do bạn đăng có thể xóa (menu **⋮** trên bài); nút **Ai đã đọc?** cho biết ai đã xác nhận đọc.
 
 **Đăng ẩn danh**
 - Bật **Đăng ẩn danh** trước khi đăng: bài hiện tên *"Ẩn danh"*, người khác (kể cả Quản trị viên) không biết ai đăng.
@@ -103,15 +106,22 @@ Hệ thống có 4 vai trò. Bảng dưới đây khớp với bảng phân quy�
 - Nếu bài ẩn danh vi phạm và bị báo cáo, danh tính chỉ được mở khi **cả** Ban Giám đốc **và** Ban Thanh tra
   cùng đồng ý (xem mục 0).
 
-**Báo cáo bài viết:** nhấn **Báo cáo** trên bài vi phạm để gửi tới bộ phận kiểm duyệt.
+**Báo cáo bài viết:** nhấn **⋮** trên bài vi phạm → **Báo cáo bài viết** để gửi tới bộ phận kiểm duyệt.
 
 ### 1.3. Trò chuyện
-- Tab **Trò chuyện** → **+ Mới**: chọn một đồng nghiệp để trò chuyện riêng, hoặc chọn nhiều người để lập nhóm.
-- Gửi tin nhắn và tệp đính kèm trong cuộc trò chuyện.
-- Trong **nhóm** có thể gửi tin **ẩn danh** (trò chuyện riêng thì không).
-- Mọi thành viên nhóm đều thêm được người; chỉ người lập nhóm được xóa thành viên và **ẩn tin** vi phạm.
-  Thành viên có thể **Rời nhóm**.
-- Nhấn vào một tin để **Báo cáo** (ghi lý do tối thiểu 5 ký tự).
+- **Biết có tin mới:** tab **Trò chuyện** hiện số tin chưa đọc; trong danh sách, cuộc trò chuyện có tin mới
+  được in đậm kèm số tin, xem trước tin cuối và luôn nằm trên cùng. Mở cuộc trò chuyện là coi như đã đọc.
+- Ô **Tìm** và bộ lọc **Tất cả / Chưa đọc / Nhóm** ở đầu danh sách.
+- Nút **Tin nhắn mới**: chọn một đồng nghiệp để trò chuyện riêng, hoặc chọn nhiều người (đặt tên nhóm) để lập nhóm.
+- Gửi tin nhắn bằng nút gửi; nút **kẹp giấy** để gửi tệp.
+- Trong **nhóm**, nhấn biểu tượng **mặt nạ** cạnh ô nhập để gửi tin **ẩn danh** (trò chuyện riêng thì không).
+  Tin ẩn danh của bạn hiện màu xám với nhãn *"Bạn · ẩn danh"* (chỉ trong lần mở này; ứng dụng không lưu
+  lại tin nào là của bạn để nếu máy bị kiểm tra cũng không lộ).
+- Đang đọc tin cũ mà có tin mới đến: ứng dụng không tự cuộn đi mà hiện nút **"N tin mới"** để bạn bấm xuống.
+- Chạm vào tên nhóm ở đầu màn hình để xem **thành viên**. Mọi thành viên đều thêm được người (biểu tượng
+  thêm người); chỉ người lập nhóm được xóa thành viên và **ẩn tin** vi phạm. Thành viên có thể **Rời nhóm**.
+- **Nhấn giữ** một tin để **Sao chép**, **Báo cáo** (chọn lý do có sẵn hoặc tự ghi, tối thiểu 5 ký tự)
+  hoặc **Ẩn** (người lập nhóm).
 
 ### 1.4. Gửi tố giác ẩn danh
 Mở tab **Góp ý** ở cuối màn hình. Quy trình gồm 3 bước:
@@ -166,9 +176,9 @@ Mở tab **Góp ý** ở cuối màn hình. Quy trình gồm 3 bước:
 
 ### 1.6. Xóa nhanh dữ liệu trên máy
 Dùng khi bạn cần xóa ngay mọi dấu vết tố giác của mình trên điện thoại (ví dụ: bị ép buộc mở máy).
-1. Trong **Tố giác của tôi**, nhấn biểu tượng **thùng rác đỏ** ở góc trên.
-2. Nhập **mã khẩn cấp**. Mã mặc định là `999999` — **hãy đổi ngay** bằng biểu tượng **\*\*\*** (Đặt mã khẩn cấp)
-   cạnh nút xóa: nhập mã hiện tại, rồi mã mới 6–8 chữ số mà chỉ bạn biết. Mỗi tài khoản có mã khẩn cấp riêng.
+1. Trong tab **Hồ sơ** (Tố giác của tôi), nhấn **⋮** ở góc trên → **Xóa nhanh dữ liệu**.
+2. Nhập **mã khẩn cấp**. Mã mặc định là `999999` — **hãy đổi ngay** bằng **⋮** → **Đặt mã khẩn cấp**:
+   nhập mã hiện tại, rồi mã mới 6–8 chữ số mà chỉ bạn biết. Mỗi tài khoản có mã khẩn cấp riêng.
 3. Nhấn **Xóa dữ liệu**. Toàn bộ tố giác của tài khoản bạn trên máy bị xóa vĩnh viễn, ứng dụng quay về
    màn hình đăng nhập, các thông báo đang hiện cũng được gỡ. Tố giác của tài khoản khác trên cùng máy
    không bị ảnh hưởng. Thao tác **không thể khôi phục**.

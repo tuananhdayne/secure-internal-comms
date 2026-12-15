@@ -122,8 +122,9 @@ Mở tab **Góp ý** ở cuối màn hình. Quy trình gồm 3 bước:
    - Nhập **Tiêu đề ngắn gọn** và **Mô tả chi tiết** (sự việc gì, khi nào, ở đâu, ai liên quan).
    - Có thể đính kèm **Ảnh/Video**, **Ghi âm** hoặc **Tài liệu** (không bắt buộc).
 2. **Xem lại** — kiểm tra lại nội dung trước khi gửi; nhấn **Sửa lại** nếu cần.
-3. **Gửi đi** — nhấn **Gửi tố giác**. Sau khi gửi thành công, ứng dụng chuyển sang mục
-   **Tố giác của tôi**.
+3. **Gửi đi** — nhấn **Gửi tố giác**. Ứng dụng đếm ngược khoảng 20–60 giây trước khi gửi (thời điểm
+   gửi được làm lệch ngẫu nhiên để bảo vệ danh tính) — giữ nguyên màn hình tới khi xong. Sau khi gửi
+   thành công, ứng dụng chuyển sang mục **Hồ sơ** (màn **Tố giác của tôi**).
 
 **Thông tin của bạn được bảo vệ thế nào?**
 - Không ai biết bạn là người gửi — kể cả Ban Thanh tra và Quản trị viên.
@@ -151,10 +152,13 @@ Mở tab **Góp ý** ở cuối màn hình. Quy trình gồm 3 bước:
 - Trạng thái: **Đã gửi** → **Chờ tiếp nhận** → **Đang xử lý** → **Đã xử lý xong** / **Không chấp nhận**.
   Nhấn **Làm mới** để cập nhật.
 - Khi Ban Thanh tra phản hồi hoặc đổi trạng thái, tố giác hiện nhãn **"Có cập nhật mới"**.
+- Lần đầu vào bảng tin, ứng dụng hỏi **quyền gửi thông báo** — hãy chọn **Cho phép** để biết khi Ban
+  Thanh tra phản hồi. Trên bảng tin cũng có dòng nhắc chung "Có N cập nhật mới trong mục Hồ sơ".
 - Ngoài ứng dụng, điện thoại chỉ hiện thông báo chung **"Cổng Nội Bộ — Bạn có thông báo mới"**:
   không có mã tố giác, không nhắc tới Ban Thanh tra và **không hiện trên màn hình khóa**, để người khác
   nhìn vào điện thoại cũng không biết bạn đã gửi tố giác.
-- Nhấn vào tố giác để đọc tin nhắn và gửi thêm thông tin. Danh tính của bạn vẫn được giữ kín.
+- Nhấn vào tố giác để xem lại **nội dung bạn đã gửi**, đọc tin nhắn và gửi thêm thông tin. Tin bạn gửi
+  được lưu (mã hóa) trên chính điện thoại để bạn đọc lại; danh tính của bạn vẫn được giữ kín.
 
 > [!IMPORTANT]
 > Tố giác chỉ được lưu trên **chính điện thoại đã gửi**, trong kho riêng của tài khoản đã gửi. Nếu gỡ ứng dụng
@@ -238,7 +242,12 @@ Như mục 2.1, dùng tài khoản Quản trị viên. Trang **Tổng quan** có
   (**Nhân viên** hoặc **Ban Giám đốc**), mật khẩu khởi tạo (tối thiểu 8 ký tự). Người dùng mới sẽ bị bắt đổi
   mật khẩu ở lần đăng nhập đầu.
 - **Đổi phòng ban**: có hiệu lực ngay — nhân viên không còn thấy bài của phòng cũ.
-- **Khóa / Mở khóa**: tạm ngưng quyền truy cập khi nhân viên nghỉ việc hoặc mất thiết bị.
+- **Khóa / Mở khóa**: tạm ngưng quyền truy cập khi nhân viên nghỉ việc hoặc mất thiết bị (hệ thống hỏi
+  xác nhận trước khi khóa).
+- **Đặt lại mật khẩu** (nhân viên quên mật khẩu): ở cột Thao tác, mở **Đặt lại mật khẩu**, nhập mật khẩu tạm
+  (≥ 8 ký tự) rồi nhấn **Đặt lại** và đưa trực tiếp cho nhân viên. Nhân viên phải đổi mật khẩu ở lần đăng nhập
+  kế tiếp; mật khẩu tạm hết hạn sau 72 giờ; mọi phiên đang đăng nhập bị đăng xuất. Tài khoản Ban Thanh tra /
+  Quản trị viên chỉ đặt lại được trên máy chủ.
 
 > [!NOTE]
 > Quyền **Ban Thanh tra** và **Quản trị viên** không cấp được trên web — chỉ bộ phận kỹ thuật cấp bằng lệnh

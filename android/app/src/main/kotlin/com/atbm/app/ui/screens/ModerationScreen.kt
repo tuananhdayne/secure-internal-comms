@@ -180,7 +180,7 @@ fun ModerationScreen(
             items(reports, key = { it.messageId }) { report ->
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardDark)) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text(report.conversationName, color = AccentCyan, fontSize = 11.sp)
+                        Text("Nhóm: ${report.conversationName}", color = AccentCyan, fontSize = 12.sp)
                         Text(report.content, color = TextPrimary)
                         Text("Lý do: ${report.reportReasons.joinToString("; ")}", color = TextSecondary, fontSize = 12.sp)
                         Text("Đã đồng ý: ${report.approvedRoles.size}/2", color = TextSecondary, fontSize = 12.sp)

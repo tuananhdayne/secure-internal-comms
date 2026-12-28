@@ -1,5 +1,4 @@
 import pytest
-from pydantic import ValidationError
 from datetime import datetime, timezone
 
 from app.schemas.auth import LoginRequest, TokenResponse, UserResponse

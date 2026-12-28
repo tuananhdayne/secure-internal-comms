@@ -258,11 +258,6 @@ def persist_uploads(prepared: Iterable[PreparedEvidence]) -> List[StoredEvidence
     return stored
 
 
-async def store_uploads(files: Iterable[UploadFile]) -> List[StoredEvidence]:
-    """Chuẩn bị + lưu luôn (dùng nơi không cần kiểm tra gì xen giữa)."""
-    return persist_uploads(await prepare_uploads(files))
-
-
 def discard(items: Iterable[StoredEvidence]) -> None:
     """Xóa các tệp đã ghi (dùng khi hồ sơ bị từ chối)."""
     for item in items:

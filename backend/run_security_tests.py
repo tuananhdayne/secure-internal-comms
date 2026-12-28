@@ -140,9 +140,6 @@ def test_scenario_1_anti_forgery(client: TestClient) -> bool:
     # Trường hợp 2: Dùng cặp khóa RSA giả mạo khác để ký
     from cryptography.hazmat.primitives.asymmetric import rsa
     fake_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    fake_priv_nums = fake_key.private_numbers()
-    fake_d = fake_priv_nums.d
-    fake_n = fake_priv_nums.public_numbers.n
 
     target_h = payload_message(
         category=category,
@@ -449,7 +446,6 @@ def test_scenario_5_panic_pin_simulation() -> bool:
         print(f"  {YELLOW}[VAULT CREATED]{RESET} Kho dữ liệu nhạy cảm được tạo tại {vault_file} (Kích thước: {len(sensitive_data)} bytes).")
 
         # Giả lập hành vi nhập Panic PIN từ người dùng khi bị ép buộc
-        NORMAL_PIN = "123456"
         PANIC_PIN = "999999"
 
         user_input_pin = "999999"  # Người dùng nhập Panic PIN

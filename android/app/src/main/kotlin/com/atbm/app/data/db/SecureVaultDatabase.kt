@@ -254,19 +254,6 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
         return list
     }
 
-    /**
-     * Cập nhật trạng thái hồ sơ.
-     */
-    fun updateCaseStatus(caseToken: String, newStatus: String) {
-        val db = writable()
-        ensureColumns(db)
-        val values = ContentValues().apply {
-            put(COL_STATUS, newStatus)
-        }
-        db.update(TABLE_CASES, values, "$COL_TOKEN = ?", arrayOf(caseToken))
-        db.close()
-    }
-
     /** Xóa một hồ sơ khỏi kho (dùng khi máy chủ từ chối hồ sơ vừa gửi). */
     fun deleteCase(caseToken: String) {
         val db = writable()

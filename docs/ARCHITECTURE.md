@@ -50,7 +50,6 @@ atbm/
 │       ├── css/              # admin.css (hệ thiết kế chung), login.css, cases.css
 │       └── js/               # admin.js (menu), login.js, cases.js (modal Thanh tra)
 ├── android/                  # App Kotlin + Jetpack Compose (xem mục 6)
-├── scripts/flatten_kotlin_layout.sh
 └── docs/
 ```
 
@@ -173,11 +172,10 @@ trước conftest (pytest tự nạp conftest trước).
 
 ## 6. App Android
 
-Mã nguồn: `android/app/src/main/kotlin/`. Sau khi chạy `./dev.sh flatten-kotlin`, đường dẫn bỏ phần
-`com/atbm/app` (package trong file giữ nguyên `com.atbm.app...`, theo khuyến nghị của Kotlin):
+Mã nguồn: `android/app/src/main/kotlin/com/atbm/app/` (package `com.atbm.app...`):
 
 ```text
-kotlin/
+com/atbm/app/
 ├── MainActivity.kt
 ├── data/api/        # Retrofit: AnonymousApi, IdentifiedApi, Models, NetworkClient (BASE_URL)
 ├── data/db/         # SecureVaultDatabase (SQLCipher)

@@ -102,8 +102,6 @@ PYEOF
       find "$BACKEND/uploads/evidences" -type f -delete 2>/dev/null || true
       cd "$BACKEND" && "$PY" -m app.db.seed
     else echo "Đã hủy."; fi ;;
-  flatten-kotlin) # Rút gọn thư mục Kotlin (bỏ com/atbm/app khỏi đường dẫn, giữ package)
-    bash "$ROOT/scripts/flatten_kotlin_layout.sh" ;;
   clean)          # Xóa cache Python / pytest
     find "$BACKEND" -name __pycache__ -type d -prune -exec rm -rf {} +
     rm -rf "$BACKEND/.pytest_cache" "$ROOT/.pytest_cache" ;;

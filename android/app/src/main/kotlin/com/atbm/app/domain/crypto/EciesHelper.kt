@@ -37,12 +37,6 @@ object EciesHelper {
         val authTagHex: String
     )
 
-    data class AesGcmPayload(
-        val ivHex: String,
-        val ciphertextHex: String,
-        val authTagHex: String
-    )
-
     /**
      * Sinh cặp khóa ECC SECP256R1 mới (ví dụ dùng cho Case Token & Chat E2EE).
      */

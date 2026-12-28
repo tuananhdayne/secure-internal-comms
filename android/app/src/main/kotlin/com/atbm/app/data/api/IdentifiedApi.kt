@@ -63,12 +63,6 @@ interface IdentifiedApi {
         @Body req: PostReasonRequest
     ): Response<ReportedPostItem>
 
-    @GET("api/v1/posts/{id}")
-    suspend fun getPostDetail(
-        @Header("Authorization") bearerToken: String,
-        @Path("id") postId: Int
-    ): Response<PostItem>
-
     @POST("api/v1/posts/{id}/comments")
     suspend fun addComment(
         @Header("Authorization") bearerToken: String,

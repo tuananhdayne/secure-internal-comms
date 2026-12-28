@@ -83,6 +83,7 @@ android {
     targetSdk = 36
     versionCode = 2  // 1.1.0: chữ ký mù RFC 9474 (không tương thích bản 1.0), giao diện bàn giao
     versionName = "1.1.0"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
   buildTypes {

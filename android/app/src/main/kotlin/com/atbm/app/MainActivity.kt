@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
         window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
 
         // Dọn bản sao bằng chứng còn sót trong cache (các bản cài cũ không xóa sau khi gửi)
-        cacheDir.listFiles { f -> f.name.startsWith("ev_") || f.name.startsWith("evidence") }
+        cacheDir.listFiles { f -> listOf("ev_", "evidence", "remux_", "aac_").any { f.name.startsWith(it) } }
             ?.forEach { it.delete() }
 
         // Địa chỉ máy chủ đã lưu ở "Cài đặt kết nối" (chỉ bản debug)

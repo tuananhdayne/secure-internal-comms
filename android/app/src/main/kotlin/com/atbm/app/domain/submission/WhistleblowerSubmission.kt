@@ -39,37 +39,52 @@ data class SelectedEvidenceFile(
 private const val SUBMIT_DELAY_MIN_MS = 20_000L
 private const val SUBMIT_DELAY_JITTER_MS = 40_000
 
-private class PreparedEvidence(val bytes: ByteArray, val mimeType: String, val name: String)
+internal class PreparedEvidence(val bytes: ByteArray, val mimeType: String, val name: String)
 
 private val IMAGE_EXTS = listOf(".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif")
+// Nhận theo đuôi tệp: trình chọn tệp có thể báo application/octet-stream -> không được gửi nguyên bản
+private val MEDIA_EXTS = listOf(
+    ".mp4", ".m4v", ".mov", ".3gp", ".3g2", ".mkv", ".webm", ".avi",
+    ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".amr", ".wav", ".flac"
+)
+
+/** Khớp MAX_EVIDENCE_FILE_MB của máy chủ: tệp lớn hơn bị từ chối SAU khi đã tốn lượt ký mù. */
+internal const val MAX_EVIDENCE_BYTES = 50L * 1024 * 1024
+
+internal class EvidenceTooLargeException : Exception()
+
+private fun SelectedEvidenceFile.isImage(): Boolean =
+    mimeType.startsWith("image/") || IMAGE_EXTS.any { name.lowercase().endsWith(it) }
+
+private fun SelectedEvidenceFile.isMedia(): Boolean =
+    mimeType.startsWith("video/") || mimeType.startsWith("audio/") || MEDIA_EXTS.any { name.lowercase().endsWith(it) }
 
 /**
  * Làm sạch một tệp bằng chứng. null = không làm sạch được (luồng gửi sẽ dừng, không gửi bản gốc).
+ * Ném [EvidenceTooLargeException] nếu bản sạch vượt [MAX_EVIDENCE_BYTES].
  * - Ảnh: giải mã điểm ảnh rồi nén lại JPEG mới (bỏ toàn bộ EXIF/GPS).
- * - Video / ghi âm: chép luồng sang MP4 mới (bỏ GPS, tên máy, luồng phụ) — MediaSanitizer.
+ * - Video / ghi âm: ghi các luồng sang MP4/WebM mới, MP3 chỉ giữ khung âm thanh (bỏ GPS, tên máy, thẻ) — MediaSanitizer.
  * - Tài liệu khác (PDF…): gửi nguyên văn; giao diện đã cảnh báo người dùng khi chọn tệp.
  */
-private fun prepareEvidence(context: Context, item: SelectedEvidenceFile, ordinal: Int, tempFiles: MutableList<File>): PreparedEvidence? {
+internal fun prepareEvidence(context: Context, item: SelectedEvidenceFile, ordinal: Int, tempFiles: MutableList<File>): PreparedEvidence? {
     val lowerName = item.name.lowercase()
-    val isImage = item.mimeType.startsWith("image/") || IMAGE_EXTS.any { lowerName.endsWith(it) }
-    val isVideo = item.mimeType.startsWith("video/")
-    val isAudio = item.mimeType.startsWith("audio/")
     return when {
-        isImage -> {
+        item.isImage() -> {
+            if (item.size > MAX_EVIDENCE_BYTES) throw EvidenceTooLargeException()
             val raw = context.contentResolver.openInputStream(item.uri)?.use { it.readBytes() } ?: return null
-            val clean = try { MetadataSanitizer.sanitizeImage(raw) } catch (_: Exception) { return null }
+            // OutOfMemoryError là Error, không phải Exception: ảnh quá lớn không được làm sập ứng dụng
+            val clean = try { MetadataSanitizer.sanitizeImage(raw) } catch (_: Throwable) { return null }
             PreparedEvidence(clean.cleanBytes, "image/jpeg", "tep_$ordinal.jpg")
         }
-        isVideo || isAudio -> {
-            val out = File(context.cacheDir, "remux_${System.nanoTime()}.mp4")
-            tempFiles += out
-            if (!MediaSanitizer.remuxToMp4(context, item.uri, out)) return null
-            // Xóa thời điểm đóng gói + metadata thiết bị mà MediaMuxer tự ghi (xem Mp4Scrubber)
-            val clean = com.atbm.app.domain.crypto.Mp4Scrubber.scrub(out.readBytes())
-            if (isVideo) PreparedEvidence(clean, "video/mp4", "tep_$ordinal.mp4")
-            else PreparedEvidence(clean, "audio/mp4", "tep_$ordinal.m4a")
+        item.isMedia() -> {
+            val clean = MediaSanitizer.sanitize(context, item.uri, tempFiles) ?: return null
+            if (clean.file.length() > MAX_EVIDENCE_BYTES) throw EvidenceTooLargeException() // trước readBytes: tránh hết bộ nhớ
+            // MP4 do MediaMuxer ghi: xóa thời điểm đóng gói + metadata thiết bị nó tự thêm (xem Mp4Scrubber)
+            val bytes = clean.file.readBytes().let { if (clean.isMp4) com.atbm.app.domain.crypto.Mp4Scrubber.scrub(it) else it }
+            PreparedEvidence(bytes, clean.mimeType, "tep_$ordinal.${clean.ext}")
         }
         else -> {
+            if (item.size > MAX_EVIDENCE_BYTES) throw EvidenceTooLargeException()
             val raw = context.contentResolver.openInputStream(item.uri)?.use { it.readBytes() } ?: return null
             val ext = lowerName.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 5 && it.all(Char::isLetterOrDigit) }
             PreparedEvidence(raw, item.mimeType.ifBlank { "application/octet-stream" }, "tep_$ordinal" + (ext?.let { ".$it" } ?: ".bin"))
@@ -78,11 +93,7 @@ private fun prepareEvidence(context: Context, item: SelectedEvidenceFile, ordina
 }
 
 /** Tài liệu (không phải ảnh / video / ghi âm) được gửi nguyên văn, có thể còn tên tác giả, ngày tạo… */
-fun SelectedEvidenceFile.keepsHiddenInfo(): Boolean {
-    val lower = name.lowercase()
-    return !(mimeType.startsWith("image/") || mimeType.startsWith("video/") || mimeType.startsWith("audio/") ||
-        IMAGE_EXTS.any { lower.endsWith(it) })
-}
+fun SelectedEvidenceFile.keepsHiddenInfo(): Boolean = !(isImage() || isMedia())
 
 /**
  * Thực thi toàn bộ quy trình mật mã toán học và nộp hồ sơ.
@@ -154,11 +165,17 @@ suspend fun executeFullWhistleblowerFlow(
             )
         } else {
             for ((index, fileItem) in attachedFiles.withIndex()) {
-                val prepared = prepareEvidence(context, fileItem, index + 1, tempFiles)
+                val prepared = try {
+                    prepareEvidence(context, fileItem, index + 1, tempFiles)
+                } catch (_: EvidenceTooLargeException) {
+                    onStatus("Tệp \"${fileItem.name}\" lớn hơn ${MAX_EVIDENCE_BYTES / (1024 * 1024)} MB. " +
+                        "Vui lòng cắt ngắn video/ghi âm hoặc chọn tệp nhỏ hơn.")
+                    return@withContext
+                }
                 if (prepared == null) {
                     // Không gửi bản gốc còn thông tin nhận dạng (vị trí, tên máy, thời điểm chụp/quay…).
                     onStatus("Không thể làm sạch thông tin ẩn trong tệp \"${fileItem.name}\". " +
-                        "Vui lòng bỏ tệp này hoặc chọn tệp khác (ảnh JPG/PNG, video MP4, ghi âm M4A).")
+                        "Vui lòng bỏ tệp này hoặc chọn tệp khác (ảnh, video MP4/WebM, ghi âm MP3/M4A).")
                     return@withContext
                 }
                 val tempFile = File(context.cacheDir, "ev_${index}_${System.nanoTime()}.bin").apply {
@@ -275,10 +292,19 @@ suspend fun executeFullWhistleblowerFlow(
         tempFiles.forEach { f ->
             try {
                 if (f.exists()) {
-                    f.writeBytes(ByteArray(f.length().toInt()))  // ghi đè trước khi xóa
-                    f.delete()
+                    // Ghi đè từng khối 64 KB trước khi xóa (cấp phát cả tệp ~100 MB từng làm hết bộ nhớ)
+                    java.io.RandomAccessFile(f, "rw").use { raf ->
+                        val zeros = ByteArray(64 * 1024)
+                        var left = raf.length()
+                        while (left > 0) {
+                            val n = minOf(left, zeros.size.toLong()).toInt()
+                            raf.write(zeros, 0, n)
+                            left -= n
+                        }
+                    }
                 }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
+            } finally {
                 f.delete()
             }
         }

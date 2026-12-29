@@ -77,6 +77,10 @@ internal fun prepareEvidence(context: Context, item: SelectedEvidenceFile, ordin
             PreparedEvidence(clean.cleanBytes, "image/jpeg", "tep_$ordinal.jpg")
         }
         item.isMedia() -> {
+            // Chỉ WAV/FLAC nhỏ đi khi nén lại; MP3/MP4/WebM chỉ đóng gói lại nên giữ nguyên dung lượng:
+            // quá giới hạn thì báo ngay, khỏi đọc cả tệp vào bộ nhớ (MP3 vài trăm MB từng báo "không làm sạch được")
+            val shrinks = listOf(".wav", ".flac").any { lowerName.endsWith(it) } || item.mimeType.contains("wav") || item.mimeType.contains("flac")
+            if (item.size > MAX_EVIDENCE_BYTES && !shrinks) throw EvidenceTooLargeException()
             val clean = MediaSanitizer.sanitize(context, item.uri, tempFiles) ?: return null
             if (clean.file.length() > MAX_EVIDENCE_BYTES) throw EvidenceTooLargeException() // trước readBytes: tránh hết bộ nhớ
             // MP4 do MediaMuxer ghi: xóa thời điểm đóng gói + metadata thiết bị nó tự thêm (xem Mp4Scrubber)

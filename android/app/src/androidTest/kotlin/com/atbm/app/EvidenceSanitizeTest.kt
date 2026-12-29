@@ -23,6 +23,7 @@ import java.io.File
  * - toolarge_* : phải báo quá dung lượng (EvidenceTooLargeException)
  * - octet_*    : trình chọn tệp báo application/octet-stream -> vẫn phải làm sạch như video/ghi âm
  * - portrait_* : ảnh có thẻ xoay EXIF -> bản sạch phải đứng (cao > rộng)
+ * - alpha_*    : ảnh có nền trong suốt -> bản sạch (JPEG) phải có nền trắng, không đen
  * - long_*     : ghi âm bitrate thấp -> bản nén lại không được phình quá 1,5 lần
  */
 @RunWith(AndroidJUnit4::class)
@@ -81,6 +82,9 @@ class EvidenceSanitizeTest {
                 f.name.startsWith("toolarge_") -> tooLarge
                 f.name.startsWith("octet_") -> readable && !result!!.mimeType.startsWith("application/")
                 f.name.startsWith("portrait_") -> readable && BitmapFactory.decodeByteArray(result!!.bytes, 0, result.bytes.size).let { it.height > it.width }
+                f.name.startsWith("alpha_") -> readable && BitmapFactory.decodeByteArray(result!!.bytes, 0, result.bytes.size).getPixel(0, 0).let {
+                    android.graphics.Color.red(it) > 240 && android.graphics.Color.green(it) > 240 && android.graphics.Color.blue(it) > 240
+                }
                 f.name.startsWith("long_") -> readable && result!!.bytes.size <= f.length() * 3 / 2
                 else -> readable
             }

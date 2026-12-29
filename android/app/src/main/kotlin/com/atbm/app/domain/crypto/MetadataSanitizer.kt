@@ -2,6 +2,8 @@ package com.atbm.app.domain.crypto
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.media.ExifInterface
 import java.io.ByteArrayInputStream
@@ -46,7 +48,13 @@ object MetadataSanitizer {
         val decoded = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, options)
             ?: throw IllegalArgumentException("Không thể giải mã định dạng ảnh này.")
         // Ảnh dọc thường lưu điểm ảnh nằm ngang + thẻ xoay EXIF; thẻ bị xóa nên phải xoay điểm ảnh thật
-        val bitmap = applyOrientation(decoded, imageBytes)
+        val oriented = applyOrientation(decoded, imageBytes)
+        // JPEG không có độ trong suốt: phần trong suốt (logo, ảnh chụp màn hình PNG) sẽ thành đen -> lót nền trắng
+        val bitmap = if (!oriented.hasAlpha()) oriented else
+            Bitmap.createBitmap(oriented.width, oriented.height, Bitmap.Config.ARGB_8888).also {
+                Canvas(it).apply { drawColor(Color.WHITE); drawBitmap(oriented, 0f, 0f, null) }
+                oriented.recycle()
+            }
 
         // 2. Nén lại thành luồng JPEG mới không kèm thẻ EXIF
         val outputStream = ByteArrayOutputStream()

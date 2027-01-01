@@ -68,6 +68,7 @@ fun VaultScreen(
     val loadVaultCases = {
         scope.launch(Dispatchers.IO) {
             val vault = SecureVaultDatabase(context)
+            vault.failStalePending(com.atbm.app.domain.submission.PendingSubmissions::isActive)
             val list = vault.getAllCases()
             withContext(Dispatchers.Main) {
                 casesList = list
@@ -75,8 +76,9 @@ fun VaultScreen(
         }
     }
 
+    // Tải lại khi mở màn hình và mỗi khi một hồ sơ gửi ngầm xong ("Đang chờ gửi" -> "Đã gửi").
     LaunchedEffect(Unit) {
-        loadVaultCases()
+        com.atbm.app.domain.submission.PendingSubmissions.changes.collect { loadVaultCases() }
     }
 
     Scaffold(
@@ -176,6 +178,8 @@ fun VaultScreen(
                                                 val keys = NetworkClient.identifiedApi.getOfficerPublicKeys("").body()
                                                 withContext(Dispatchers.Main) { officerPubHex = keys?.chatPubHex }
                                             }
+                                            // Chưa tới máy chủ: không hỏi (lộ mã hồ sơ trước khi gửi)
+                                            if (SecureVaultDatabase.isLocalOnly(c.status)) return@launch
                                             val resp = NetworkClient.anonymousApi.getCaseStatus(c.caseToken)
                                             if (resp.isSuccessful && resp.body() != null) {
                                                 val detail = resp.body()!!
@@ -322,10 +326,13 @@ fun VaultScreen(
                                         .clickable { showFull = !showFull }
                                 )
                             }
+                            val localOnly = SecureVaultDatabase.isLocalOnly(curCase.status)
+                            val statusLabel = if (localOnly) DisplayText.caseStatus(curCase.status)
+                                else serverCaseDetail?.let { DisplayText.caseStatus(it.status) }
                             Text(
-                                text = "Trạng thái: " + (serverCaseDetail?.let { DisplayText.caseStatus(it.status).text } ?: "đang tải…"),
+                                text = "Trạng thái: " + (statusLabel?.text ?: "đang tải…"),
                                 fontSize = 12.sp,
-                                color = serverCaseDetail?.let { DisplayText.caseStatus(it.status).color } ?: TextSecondary
+                                color = statusLabel?.color ?: TextSecondary
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             HorizontalDivider(color = BorderDark)
@@ -335,7 +342,15 @@ fun VaultScreen(
                             Spacer(modifier = Modifier.height(6.dp))
 
                             val messages = serverCaseDetail?.messages ?: emptyList()
-                            if (messages.isEmpty()) {
+                            if (localOnly) {
+                                Text(
+                                    if (curCase.status == SecureVaultDatabase.STATUS_PENDING_SEND)
+                                        "Hồ sơ sẽ tự gửi trong khoảng 1 phút. Bạn có thể dùng ứng dụng bình thường trong lúc chờ."
+                                    else "Hồ sơ chưa tới Ban Thanh tra (mất kết nối hoặc ứng dụng bị tắt giữa chừng). Vui lòng gửi lại ở mục Góp ý.",
+                                    fontSize = 11.sp,
+                                    color = TextSecondary
+                                )
+                            } else if (messages.isEmpty()) {
                                 Text("Chưa có tin nhắn. Ban Thanh tra sẽ liên hệ tại đây nếu cần thêm thông tin; bạn cũng có thể gửi bổ sung bất cứ lúc nào.", fontSize = 11.sp, color = TextSecondary)
                             } else {
                                 // Mở hồ sơ / có tin mới: cuộn tới tin cuối (trước đây tin mới nhất bị cắt ở dưới)
@@ -410,7 +425,7 @@ fun VaultScreen(
 
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!localOnly) Row(verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(
                                     value = chatInput,
                                     onValueChange = { chatInput = it },
@@ -562,6 +577,8 @@ fun VaultScreen(
                                 panicPinError = false
                                 if (com.atbm.app.data.security.EmergencyCode.matches(context, panicPinInput)) {
                                     // KÍCH HOẠT TIÊU HỦY DỮ LIỆU KHẨN CẤP
+                                    // Hủy trước các hồ sơ đang chờ gửi ngầm: không gửi, không báo, không ghi lại kho
+                                    com.atbm.app.data.db.VaultOwner.id?.let { com.atbm.app.domain.submission.PendingSubmissions.cancelFor(it) }
                                     val vault = SecureVaultDatabase(context)
                                     vault.emergencyWipe()
                                     // Gỡ cả thông báo đang hiện, không để lại dấu vết trên thanh thông báo

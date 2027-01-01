@@ -70,10 +70,10 @@ Chỉ bảng **5/5 PASS** và thuyết minh nhanh:
 ## Bước 3: App `NV001` — Gửi tố giác ẩn danh (~2 phút)
 
 1. Mở tab **Góp ý** $\rightarrow$ chọn chuyên mục (vd: *Tham nhũng tài chính*), nhập tiêu đề + mô tả, đính kèm ảnh có GPS (chỉ dòng thông báo tự động xóa vị trí, thiết bị, tên tệp) $\rightarrow$ **Tiếp tục** $\rightarrow$ **Xem lại** $\rightarrow$ **Gửi tố giác**.
-2. **Trong 20–60 giây app đếm ngược ngẫu nhiên:** thuyết minh:
+2. **Sau vài giây xác nhận, app chuyển sang tab Hồ sơ, hồ sơ hiện *Đang chờ gửi*; 20–60 giây sau tự gửi ngầm** (có thể chuyển tab khác trong lúc chờ). Thuyết minh:
    - App tẩy EXIF/GPS $\rightarrow$ mã hóa nội dung bằng ECIES (chỉ Thanh tra mở được) $\rightarrow$ sinh `case_token` ngẫu nhiên 128-bit và cặp khóa ECDSA riêng của hồ sơ.
    - Xin **Chữ ký mù RSA (RFC 9474)** ở kênh có JWT (trừ 1/5 lượt/tuần, không lưu giờ) $\rightarrow$ bóc mù $\rightarrow$ chờ ngẫu nhiên 20–60 giây rồi mới gửi qua **kết nối TCP/TLS riêng không mang JWT**.
-3. Gửi xong, app tự chuyển sang tab **Hồ sơ** (*Tố giác của tôi*), thấy hồ sơ mới *`Mã #xxxxxx — Đã gửi`*.
+3. Gửi xong, trạng thái trong tab **Hồ sơ** (*Tố giác của tôi*) tự đổi thành *`Mã #xxxxxx — Đã gửi`* và app báo ngắn "Hồ sơ đã được gửi".
 
 ---
 

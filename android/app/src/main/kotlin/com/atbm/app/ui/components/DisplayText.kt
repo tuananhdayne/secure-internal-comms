@@ -20,6 +20,8 @@ object DisplayText {
 
     fun caseStatus(status: String?): StatusLabel = when (status?.uppercase()) {
         null, "", "SUBMITTED" -> StatusLabel("Đã gửi", AccentBlue)
+        "PENDING_SEND" -> StatusLabel("Đang chờ gửi", AccentAmber)
+        "SEND_FAILED" -> StatusLabel("Chưa gửi được", AccentRed)
         "PENDING", "RECEIVED" -> StatusLabel("Chờ tiếp nhận", AccentAmber)
         "INVESTIGATING", "UNDER_INVESTIGATION" -> StatusLabel("Đang xử lý", AccentBlue)
         "RESOLVED" -> StatusLabel("Đã xử lý xong", AccentGreen)

@@ -11,7 +11,6 @@ import com.atbm.app.domain.crypto.RsaBlindClient
 import com.atbm.app.ui.components.DisplayText
 import com.atbm.app.domain.crypto.MediaSanitizer
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -35,12 +34,12 @@ data class SelectedEvidenceFile(
     val mimeType: String,
     val typeLabel: String
 )
-
+// thời gian delay 
 private const val SUBMIT_DELAY_MIN_MS = 20_000L
 private const val SUBMIT_DELAY_JITTER_MS = 40_000
 
 internal class PreparedEvidence(val bytes: ByteArray, val mimeType: String, val name: String)
-
+// các loại file ảnh 
 private val IMAGE_EXTS = listOf(".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif")
 // Nhận theo đuôi tệp: trình chọn tệp có thể báo application/octet-stream -> không được gửi nguyên bản
 private val MEDIA_EXTS = listOf(
@@ -53,9 +52,10 @@ internal const val MAX_EVIDENCE_BYTES = 50L * 1024 * 1024
 
 internal class EvidenceTooLargeException : Exception()
 
+// kiểm tra có phải ảnh không 
 private fun SelectedEvidenceFile.isImage(): Boolean =
     mimeType.startsWith("image/") || IMAGE_EXTS.any { name.lowercase().endsWith(it) }
-
+// có phải video không 
 private fun SelectedEvidenceFile.isMedia(): Boolean =
     mimeType.startsWith("video/") || mimeType.startsWith("audio/") || MEDIA_EXTS.any { name.lowercase().endsWith(it) }
 
@@ -66,6 +66,8 @@ private fun SelectedEvidenceFile.isMedia(): Boolean =
  * - Video / ghi âm: ghi các luồng sang MP4/WebM mới, MP3 chỉ giữ khung âm thanh (bỏ GPS, tên máy, thẻ) — MediaSanitizer.
  * - Tài liệu khác (PDF…): gửi nguyên văn; giao diện đã cảnh báo người dùng khi chọn tệp.
  */
+
+ // làm sạch file 
 internal fun prepareEvidence(context: Context, item: SelectedEvidenceFile, ordinal: Int, tempFiles: MutableList<File>): PreparedEvidence? {
     val lowerName = item.name.lowercase()
     return when {
@@ -99,8 +101,14 @@ internal fun prepareEvidence(context: Context, item: SelectedEvidenceFile, ordin
 /** Tài liệu (không phải ảnh / video / ghi âm) được gửi nguyên văn, có thể còn tên tác giả, ngày tạo… */
 fun SelectedEvidenceFile.keepsHiddenInfo(): Boolean = !(isImage() || isMedia())
 
+
+// SAU KHI BẤM GỬI 
 /**
  * Thực thi toàn bộ quy trình mật mã toán học và nộp hồ sơ.
+ *
+ * Các bước nhanh (lấy khóa, mã hóa, làm sạch tệp, xin chữ ký mù) chạy khi người dùng còn ở màn hình
+ * gửi; lỗi hiện ngay qua [onStatus]. Có chữ ký xong: lưu hồ sơ "Đang chờ gửi" vào kho, giao phần chờ
+ * ngẫu nhiên + gửi ẩn danh cho [PendingSubmissions] (chạy ngầm) rồi gọi [onQueued].
  */
 suspend fun executeFullWhistleblowerFlow(
     context: Context,
@@ -110,12 +118,16 @@ suspend fun executeFullWhistleblowerFlow(
     description: String,
     attachedFiles: List<SelectedEvidenceFile>,
     onStatus: (String) -> Unit,
-    onSuccess: (String) -> Unit
+    onQueued: (String) -> Unit
 ) = withContext(Dispatchers.IO) {
     // Bản sao bằng chứng (đã làm sạch) ghi tạm vào cache để upload: PHẢI xóa sau khi gửi xong,
     // nếu không bằng chứng sẽ nằm lại trên máy người tố giác.
     val tempFiles = mutableListOf<File>()
+    var handedOff = false  // true: tệp tạm đã giao cho PendingSubmissions, nó sẽ tự hủy sau khi gửi
     try {
+        // Kho của người bấm Gửi, chốt ngay từ đầu: đăng xuất / đổi tài khoản trong lúc chờ gửi
+        // thì kết quả vẫn ghi vào đúng kho này, không ghi nhầm sang kho tài khoản khác.
+        val ownerId = com.atbm.app.data.db.VaultOwner.require()
         onStatus("Đang chuẩn bị… (1/4)")
         val keysResp = NetworkClient.identifiedApi.getOfficerPublicKeys("Bearer $token")
         if (!keysResp.isSuccessful || keysResp.body() == null) {
@@ -237,21 +249,11 @@ suspend fun executeFullWhistleblowerFlow(
         // Giãn thời điểm gửi một khoảng ngẫu nhiên sau bước xác nhận (có đăng nhập): nếu gửi ngay,
         // ai quan sát được máy chủ / đường truyền có thể ghép "nhân viên X vừa xin xác nhận" với
         // "hồ sơ ẩn danh đến ngay sau đó". Bước gửi còn dùng kết nối riêng (NetworkClient.anonymousApi).
-
-        // Đếm ngược từng giây để người dùng biết còn chờ bao lâu (trước đây chỉ có "(4/4)" suốt ~1 phút).
-        var remainingMs = SUBMIT_DELAY_MIN_MS + java.security.SecureRandom().nextInt(SUBMIT_DELAY_JITTER_MS + 1)
-        while (remainingMs > 0) {
-            val seconds = (remainingMs + 999) / 1000
-            onStatus("Đang gửi tố giác… còn khoảng $seconds giây\n" +
-                "Để bảo vệ danh tính, thời điểm gửi được làm lệch ngẫu nhiên. Vui lòng giữ nguyên màn hình này.")
-            val step = minOf(1000L, remainingMs)
-            delay(step)
-            remainingMs -= step
-        }
-        onStatus("Đang gửi tố giác…")
+        // Phần chờ này chạy ngầm (PendingSubmissions): người dùng không phải giữ màn hình.
+        val delayMs = SUBMIT_DELAY_MIN_MS + java.security.SecureRandom().nextInt(SUBMIT_DELAY_JITTER_MS + 1)
 
         // Lưu vào Secure Vault SQLCipher TRƯỚC khi gửi: mất kết nối giữa chừng vẫn còn mã hồ sơ để tra cứu.
-        val vault = SecureVaultDatabase(context)
+        val vault = SecureVaultDatabase(context, ownerId)
         val nowStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
         vault.saveCase(
             item = SecureVaultDatabase.VaultCaseItem(
@@ -260,57 +262,68 @@ suspend fun executeFullWhistleblowerFlow(
                 title = title,
                 description = description,
                 casePrivateKeyHex = casePrivKeyHex,
-                status = "SUBMITTED",
+                status = SecureVaultDatabase.STATUS_PENDING_SEND,
                 createdAt = nowStr
             )
         )
 
         val textType = "text/plain".toMediaTypeOrNull()
-
-        val submitResp = NetworkClient.anonymousApi.submitCase(
-            category = category.toRequestBody(textType),
-            encryptedTitle = encTitleHex.toRequestBody(textType),
-            encryptedDescription = encDescHex.toRequestBody(textType),
-            payloadEphemeralPub = encPayload.ephemeralPublicKeyHex.toRequestBody(textType),
-            payloadIv = encPayload.ivHex.toRequestBody(textType),
-            payloadAuthTag = encPayload.authTagHex.toRequestBody(textType),
-            caseToken = caseToken.toRequestBody(textType),
-            casePublicKey = casePubKeyHex.toRequestBody(textType),
-            unblindedSignature = sHex.toRequestBody(textType),
-            files = evidenceParts
+        val appContext = context.applicationContext
+        PendingSubmissions.start(
+            caseToken = caseToken,
+            ownerId = ownerId,
+            files = tempFiles.toList(),
+            delayMs = delayMs,
+            send = {
+                // anonymousApi: KHÔNG kèm token đăng nhập
+                NetworkClient.anonymousApi.submitCase(
+                    category = category.toRequestBody(textType),
+                    encryptedTitle = encTitleHex.toRequestBody(textType),
+                    encryptedDescription = encDescHex.toRequestBody(textType),
+                    payloadEphemeralPub = encPayload.ephemeralPublicKeyHex.toRequestBody(textType),
+                    payloadIv = encPayload.ivHex.toRequestBody(textType),
+                    payloadAuthTag = encPayload.authTagHex.toRequestBody(textType),
+                    caseToken = caseToken.toRequestBody(textType),
+                    casePublicKey = casePubKeyHex.toRequestBody(textType),
+                    unblindedSignature = sHex.toRequestBody(textType),
+                    files = evidenceParts
+                ).isSuccessful
+            },
+            onDone = { outcome -> reportSendResult(appContext, ownerId, caseToken, outcome) }
         )
-
-        if (submitResp.isSuccessful) {
-            onStatus("Đã gửi tố giác thành công.")
-            withContext(Dispatchers.Main) {
-                onSuccess(caseToken)
-            }
-        } else {
-            // Máy chủ đã từ chối -> hồ sơ không tồn tại, bỏ khỏi kho để không hiện "hồ sơ ma".
-            vault.deleteCase(caseToken)
-            onStatus("Gửi tố giác không thành công. Vui lòng thử lại.")
+        handedOff = true
+        withContext(Dispatchers.Main) {
+            onQueued(caseToken)
         }
     } catch (e: Exception) {
         onStatus(DisplayText.networkError(e))
     } finally {
-        tempFiles.forEach { f ->
-            try {
-                if (f.exists()) {
-                    // Ghi đè từng khối 64 KB trước khi xóa (cấp phát cả tệp ~100 MB từng làm hết bộ nhớ)
-                    java.io.RandomAccessFile(f, "rw").use { raf ->
-                        val zeros = ByteArray(64 * 1024)
-                        var left = raf.length()
-                        while (left > 0) {
-                            val n = minOf(left, zeros.size.toLong()).toInt()
-                            raf.write(zeros, 0, n)
-                            left -= n
-                        }
-                    }
-                }
-            } catch (_: Throwable) {
-            } finally {
-                f.delete()
-            }
-        }
+        if (!handedOff) tempFiles.forEach(::shredTempFile)
     }
+}
+
+/**
+ * Ghi kết quả gửi ngầm vào kho của người gửi rồi báo ngắn.
+ * - Kho đã bị xóa (xóa nhanh dữ liệu) -> không ghi gì: mở kho sẽ tạo lại tệp kho mới.
+ * - Chỉ báo khi người gửi vẫn đang đăng nhập (người khác dùng máy không được biết có tố giác).
+ * - App đang chạy nền: thông báo hệ thống TRUNG TÍNH (không "tố giác", không mã hồ sơ).
+ */
+private fun reportSendResult(context: Context, ownerId: String, caseToken: String, outcome: PendingSubmissions.Outcome) {
+    val vault = SecureVaultDatabase(context, ownerId)
+    if (!vault.exists()) return
+    val sent = outcome == PendingSubmissions.Outcome.SENT
+    vault.updateStatus(caseToken, if (sent) "SUBMITTED" else SecureVaultDatabase.STATUS_SEND_FAILED)
+    if (com.atbm.app.data.db.VaultOwner.id != ownerId) return
+    if (isAppInForeground()) {
+        if (sent) com.atbm.app.ui.components.AppMessages.success("Hồ sơ đã được gửi. Theo dõi tiến độ trong mục Hồ sơ.")
+        else com.atbm.app.ui.components.AppMessages.error("Chưa gửi được hồ sơ. Vui lòng kiểm tra kết nối rồi gửi lại.")
+    } else {
+        com.atbm.app.domain.notification.CaseNotificationManager.showNeutralNotification(context)
+    }
+}
+
+private fun isAppInForeground(): Boolean {
+    val info = android.app.ActivityManager.RunningAppProcessInfo()
+    android.app.ActivityManager.getMyMemoryState(info)
+    return info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
 }

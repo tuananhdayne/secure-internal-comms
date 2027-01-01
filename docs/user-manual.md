@@ -134,9 +134,11 @@ Mở tab **Góp ý** ở cuối màn hình. Quy trình gồm 3 bước:
    - Có thể đính kèm **Ảnh/Video**, **Ghi âm** hoặc **Tài liệu** (không bắt buộc; tối đa **10 tệp**, mỗi tệp tối đa **50 MB**).
      Riêng các tệp tài liệu (PDF, Word…) hệ thống không tự xóa thông tin tác giả bên trong, nên hãy kiểm tra kỹ trước khi đính kèm.
 2. **Xem lại** — kiểm tra lại nội dung trước khi gửi; nhấn **Sửa lại** nếu cần.
-3. **Gửi đi** — nhấn **Gửi tố giác**. Ứng dụng đếm ngược khoảng 20–60 giây trước khi gửi (thời điểm
-   gửi được làm lệch ngẫu nhiên để bảo vệ danh tính) — giữ nguyên màn hình tới khi xong. Sau khi gửi
-   thành công, ứng dụng chuyển sang mục **Hồ sơ** (màn **Tố giác của tôi**).
+3. **Gửi đi** — nhấn **Gửi tố giác**. Sau vài giây xác nhận, ứng dụng chuyển sang mục **Hồ sơ**
+   (màn **Tố giác của tôi**), hồ sơ hiện trạng thái **Đang chờ gửi**. Hồ sơ tự gửi đi sau khoảng
+   20–60 giây (thời điểm gửi được làm lệch ngẫu nhiên để bảo vệ danh tính); trong lúc chờ bạn có thể
+   dùng ứng dụng bình thường, không cần ở lại màn hình. Gửi xong trạng thái đổi thành **Đã gửi**.
+   Nếu mất kết nối hoặc ứng dụng bị tắt hẳn trong lúc chờ, hồ sơ hiện **Chưa gửi được** — hãy gửi lại.
 
 **Thông tin của bạn được bảo vệ thế nào?**
 - Không ai biết bạn là người gửi — kể cả Ban Thanh tra và Quản trị viên.
@@ -161,7 +163,7 @@ Mở tab **Góp ý** ở cuối màn hình. Quy trình gồm 3 bước:
 - Mỗi tài khoản chỉ thấy **tố giác của chính mình**: trên máy dùng chung, người khác đăng nhập bằng tài khoản
   của họ sẽ không thấy tố giác của bạn. Máy chủ và Ban Thanh tra vẫn **không biết** tố giác nào của tài khoản nào.
 - Mỗi tố giác có một **mã ngắn** (ví dụ `#984047`) — Ban Thanh tra nhìn thấy cùng mã này.
-- Trạng thái: **Đã gửi** → **Chờ tiếp nhận** → **Đang xử lý** → **Đã xử lý xong** / **Không chấp nhận**.
+- Trạng thái: (**Đang chờ gửi** →) **Đã gửi** → **Chờ tiếp nhận** → **Đang xử lý** → **Đã xử lý xong** / **Không chấp nhận**. **Chưa gửi được**: hồ sơ không tới được máy chủ, cần gửi lại.
   Nhấn **Làm mới** để cập nhật.
 - Khi Ban Thanh tra phản hồi hoặc đổi trạng thái, tố giác hiện nhãn **"Có cập nhật mới"**.
 - Lần đầu vào bảng tin, ứng dụng hỏi **quyền gửi thông báo** — hãy chọn **Cho phép** để biết khi Ban

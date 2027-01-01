@@ -51,6 +51,14 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
         const val COL_MSG_CIPHERTEXT = "ciphertext"
         const val COL_MSG_CONTENT = "content"
 
+        /** Đã có chữ ký mù, đang chờ khoảng lệch ngẫu nhiên rồi gửi ngầm (PendingSubmissions). */
+        const val STATUS_PENDING_SEND = "PENDING_SEND"
+        /** Gửi lỗi hoặc app bị tắt giữa lúc chờ: hồ sơ KHÔNG có trên máy chủ. */
+        const val STATUS_SEND_FAILED = "SEND_FAILED"
+
+        /** Hồ sơ chưa tới máy chủ: KHÔNG hỏi trạng thái (lộ mã hồ sơ trước khi gửi -> mất tác dụng độ lệch thời gian). */
+        fun isLocalOnly(status: String?): Boolean = status == STATUS_PENDING_SEND || status == STATUS_SEND_FAILED
+
         @Volatile private var libraryLoaded = false
         @Volatile private var legacyChecked = false
 
@@ -252,6 +260,26 @@ class SecureVaultDatabase(context: Context, private val ownerId: String = VaultO
         }
         db.close()
         return list
+    }
+
+    /** Kho của tài khoản này còn (chưa bị xóa nhanh). Dùng trước khi ghi từ việc chạy ngầm. */
+    fun exists(): Boolean = dbFile.exists() && VaultKey.exists(appContext, ownerId)
+
+    /** Đổi trạng thái một hồ sơ (kết quả gửi ngầm). */
+    fun updateStatus(caseToken: String, status: String) {
+        val db = writable()
+        ensureColumns(db)
+        db.update(TABLE_CASES, ContentValues().apply { put(COL_STATUS, status) }, "$COL_TOKEN = ?", arrayOf(caseToken))
+        db.close()
+    }
+
+    /**
+     * Hồ sơ "Đang chờ gửi" mà không còn việc gửi chạy ngầm (app bị tắt giữa lúc chờ) -> "Chưa gửi được",
+     * để không treo "Đang chờ gửi" mãi.
+     */
+    fun failStalePending(isActive: (String) -> Boolean) {
+        val stale = getAllCases().filter { it.status == STATUS_PENDING_SEND && !isActive(it.caseToken) }
+        stale.forEach { updateStatus(it.caseToken, STATUS_SEND_FAILED) }
     }
 
     /** Xóa một hồ sơ khỏi kho (dùng khi máy chủ từ chối hồ sơ vừa gửi). */

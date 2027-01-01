@@ -92,6 +92,7 @@ object CaseNotificationManager {
     suspend fun checkCaseUpdates(context: Context): Int = withContext(Dispatchers.IO) {
         val vault = SecureVaultDatabase(context)
         val cases = try {
+            vault.failStalePending(com.atbm.app.domain.submission.PendingSubmissions::isActive)
             vault.getAllCases()
         } catch (_: Exception) {
             emptyList()
@@ -105,6 +106,7 @@ object CaseNotificationManager {
         var anyUpdate = false
 
         for (c in cases) {
+            if (SecureVaultDatabase.isLocalOnly(c.status)) continue  // chưa tới máy chủ: không hỏi
             try {
                 val resp = NetworkClient.anonymousApi.getCaseStatus(c.caseToken)
                 if (resp.isSuccessful && resp.body() != null) {

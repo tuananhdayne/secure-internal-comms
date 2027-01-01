@@ -488,7 +488,9 @@ fun WhistleblowerScreen(
                         Text(
                             text = "Ứng dụng sẽ xác nhận bạn là nhân viên hợp lệ rồi gửi tố giác đi dưới dạng ẩn danh. " +
                                 "Hệ thống chỉ biết có một nhân viên đã gửi, không biết đó là ai.\n\n" +
-                                "Mỗi tuần bạn được gửi tối đa 5 tố giác. Sau khi gửi, bạn có thể theo dõi tiến độ trong mục \"Hồ sơ\" ở thanh dưới cùng.",
+                                "Sau khi xác nhận (vài giây), hồ sơ tự gửi đi trong khoảng 1 phút, thời điểm được làm lệch ngẫu nhiên để bảo vệ danh tính. " +
+                                "Bạn không cần ở lại màn hình này.\n\n" +
+                                "Mỗi tuần bạn được gửi tối đa 5 tố giác. Theo dõi tiến độ trong mục \"Hồ sơ\" ở thanh dưới cùng.",
                             fontSize = 13.sp,
                             color = TextSecondary,
                             lineHeight = 19.sp
@@ -499,18 +501,19 @@ fun WhistleblowerScreen(
                         Button(
                             onClick = {
                                 scope.launch {
-                                    isProcessing = true
-                                    executeFullWhistleblowerFlow(
+                                    isProcessing = true     
+                                    // gọi hàm và truyền tham số 
+                                    executeFullWhistleblowerFlow(  
                                         context = context,
-                                        token = token,
-                                        category = effectiveCategory,
-                                        title = title,
-                                        description = description,
-                                        attachedFiles = attachedFiles,
-                                        onStatus = { statusMessage = it },
-                                        onSuccess = { caseToken ->
+                                        token = token,  // jwt 
+                                        category = effectiveCategory,  // loại sai phạm 
+                                        title = title,  // tiêu đề 
+                                        description = description,   // nội dung 
+                                        attachedFiles = attachedFiles, // ảnh , tệp đi kèm 
+                                        onStatus = { statusMessage = it },  
+                                        onQueued = { caseToken ->
                                             isProcessing = false
-                                            AppMessages.success("Đã gửi tố giác. Bạn có thể theo dõi tiến độ tại đây.")
+                                            AppMessages.success("Đã xác nhận. Hồ sơ sẽ tự gửi trong khoảng 1 phút, bạn có thể dùng ứng dụng bình thường.")
                                             onSubmissionSuccess(caseToken)
                                         }
                                     )
